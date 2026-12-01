@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: VITEIA TaaS API
-  version: 0.7.0
+  version: 0.8.0
   summary: Unified API for discovering, booking and running experiments on federated Virtual Worlds testbeds.
   description: |
     Draft specification prepared by Lasting Dynamics as the seed of task T3.3
@@ -47,7 +47,7 @@ tags:
       (latency, frame rate, robot position, bandwidth) and events detected by the
       testbeds (zone violations, anomalies). Available as a stream or as batches.
   - name: results
-    description: Aggregated metrics, event list and report of an experiment once it is stopped or completed.
+    description: Aggregated metrics, event list and downloadable report (PDF) of an experiment once it is stopped or completed.
   - name: assets
     description: |
       The 3D content a user brings to the federation: scenes and models in
@@ -632,13 +632,20 @@ paths:
       operationId: getTelemetry
       summary: Read the telemetry of an experiment
       description: |
-        Two ways to read it. With `Accept: text/event-stream` the federation
+        Three ways to read it. With `Accept: text/event-stream` the federation
         keeps the connection open and pushes one `sample` event per
         TelemetrySample as the testbeds produce them. With `Accept:
         application/json` it returns the samples recorded since `since`
-        (seconds from the start of the experiment), in one batch. The portal
-        uses the stream while the experiment runs and the batch to replay it.
-        The mock serves the batch only.
+        (seconds from the start of the experiment), in one batch. With
+        `Accept: text/csv` it returns the same batch as a file to open in a
+        spreadsheet (RFC 4180, UTF-8, header row): one row per sample; columns
+        `t` and `testbedId`, then one column per metric that appears in the
+        experiment, the common ones first and the others in alphabetical
+        order, nested values flattened (`robotPosition.x`); last, `events`
+        holds the types of the events detected, separated by `;`. A cell is
+        empty when the testbed does not report that metric. The portal uses
+        the stream while the experiment runs, the batch to replay it and the
+        CSV for download. The mock serves the batch and the CSV.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
         - name: since
@@ -652,6 +659,9 @@ paths:
       responses:
         '200':
           description: The samples.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
           content:
             application/json:
               schema:
@@ -663,6 +673,18 @@ paths:
               schema:
                 type: string
                 description: "One `event: sample` per TelemetrySample, with the JSON in the `data` field."
+            text/csv:
+              schema:
+                type: string
+              examples:
+                highwayTwin:
+                  summary: since=18, first rows
+                  value: |
+                    t,testbedId,latencyMs,frameRate,bandwidthMbps,robotPosition.x,robotPosition.y,robotPosition.z,robotSpeedMs,headsetsConnected,sensorsOnline,workersOnSite,events
+                    20,tb-sofia-robotics,18,,,4,0,0,0.8,,12,6,zone-violation
+                    20,tb-oulu-5g-xr,12,87,425,,,,,2,,,
+                    22,tb-sofia-robotics,22,,,4.8,0,0,0,,12,6,robot-stopped
+                    22,tb-oulu-5g-xr,14,90,416,,,,,2,,,
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -687,6 +709,47 @@ paths:
               examples:
                 highwayTwin:
                   $ref: '#/components/examples/ResultsHighwayTwin'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The experiment is still running.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/results-not-ready
+                title: Results are not available while the experiment runs
+                status: 409
+
+  /experiments/{experimentId}/results/report:
+    get:
+      tags: [results]
+      operationId: getResultsReport
+      summary: Download the report of an experiment
+      description: |
+        The results as a document for people: what was tested (experiment,
+        scenario, assets with the version used, purpose and window of the
+        booking), the QoS requested, guaranteed and measured on each testbed,
+        the overall metrics, the timeline of the events detected and whether
+        the QoS was met. Built from the same data as
+        `GET /experiments/{experimentId}/results`, so the figures match.
+        Tagged PDF (PDF/UA), so screen readers can read it. It needs the
+        bearer token like every call: the portal downloads it with `fetch` and
+        saves the file, because a plain link cannot send the token.
+      parameters:
+        - $ref: '#/components/parameters/ExperimentId'
+      responses:
+        '200':
+          description: The report.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1203,6 +1266,13 @@ components:
             type: https://api.viteia.example/problems/unauthorized
             title: Authentication required
             status: 401
+
+  headers:
+    ContentDisposition:
+      description: Set on file downloads (CSV, PDF). `attachment`, with a file name that starts with the experiment id.
+      schema:
+        type: string
+      example: attachment; filename="ex-2027-0391-report.pdf"
 
   schemas:
     Domain:
@@ -1768,7 +1838,7 @@ components:
           description: Whether every testbed stayed within the QoS requested in the booking.
         reportUrl:
           type: string
-          description: Downloadable report (format defined later).
+          description: Path of the PDF report, `GET /experiments/{experimentId}/results/report`.
 
     AssetVisibility:
       type: string

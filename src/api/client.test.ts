@@ -151,3 +151,37 @@ describe("api lists, availability and status changes", () => {
     expect(url.searchParams.get("resource")).toBe("ex-2027-0391");
   });
 });
+
+describe("api downloads", () => {
+  it("asks for the report as PDF and returns it as a Blob", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200, headers: { "Content-Type": "application/pdf" } }),
+    );
+    const report = await api.downloadReport("ex-1");
+    expect(report).toBeInstanceOf(Blob);
+    expect(report.type).toBe("application/pdf");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/experiments\/ex-1\/results\/report$/);
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Accept).toBe("application/pdf");
+    expect(headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("asks for the telemetry as CSV", async () => {
+    const body = "t,testbedId\n0,tb-1\n";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(body, { status: 200, headers: { "Content-Type": "text/csv" } }),
+    );
+    const csv = await api.downloadTelemetryCsv("ex-1");
+    expect(await csv.text()).toBe(body);
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers.Accept).toBe("text/csv");
+  });
+
+  it("throws an ApiError when the results are not ready", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(409, { title: "Results are not available while the experiment runs", status: 409 }),
+    );
+    await expect(api.downloadReport("ex-1")).rejects.toMatchObject({ status: 409 });
+  });
+});

@@ -68,6 +68,7 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
 | 5 | assets | done | done | Request (scene 2, one line) | tested |
 | 6 | identity | done | done | none | ready for review |
 | 7 | lists, availability, notifications | done | done | none | ready for review |
+| 8 | results report and data download | done | done | none | ready for review |
 
 ## Decisions taken in tranche 1
 
@@ -183,3 +184,24 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
 - The demo scenes do not use these endpoints. The 202 of
   `POST /experiments/{id}/start` still returns `running` in the mock, because
   scene 3 starts its replay on that status.
+
+## Decisions taken in tranche 8
+
+- The report is `GET /experiments/{id}/results/report`, a PDF for people:
+  what was tested (scenario, asset versions, booking), QoS requested,
+  guaranteed and measured per testbed, metrics, event timeline and whether
+  the QoS was met. It is built from the same data as `GET /results`, so the
+  figures match. Tagged PDF (PDF/UA) for screen readers. `reportUrl` in the
+  results now points at it; it was "format defined later".
+- The data download is a third form of `GET /experiments/{id}/telemetry`:
+  `Accept: text/csv`, one row per sample, one column per metric
+  (`robotPosition.x` for nested values), the events of the sample in a last
+  `events` column. Same endpoint and `since` as the JSON batch, as decided for
+  the stream in tranche 4.
+- Downloads need the bearer token like every call, and a plain link cannot
+  send it: the portal fetches the file (`api.downloadReport`,
+  `api.downloadTelemetryCsv`) and saves the Blob. Both answers carry
+  `Content-Disposition: attachment` with a file name starting with the
+  experiment id. If files grow too large for this, short-lived signed URLs
+  are the next step.
+- The results scene of the demo does not show a download button yet.

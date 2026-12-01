@@ -59,6 +59,14 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/* A file to save (CSV, PDF). A plain link cannot send the bearer token, so the
+   portal fetches the file and saves the Blob. */
+async function getBlob(path: string, accept: string): Promise<Blob> {
+  const res = await fetch(`${BASE}${path}`, { headers: { ...(await authHeaders()), Accept: accept } });
+  if (!res.ok) throw await readError(res, "GET", path);
+  return res.blob();
+}
+
 async function post<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
@@ -120,6 +128,8 @@ export const api = {
   getTelemetry: (id: string, since = 0) =>
     get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`),
   getResults: (id: string) => get<ExperimentResults>(`/experiments/${id}/results`),
+  downloadTelemetryCsv: (id: string) => getBlob(`/experiments/${id}/telemetry`, "text/csv"),
+  downloadReport: (id: string) => getBlob(`/experiments/${id}/results/report`, "application/pdf"),
 
   uploadAsset: (file: File, meta: { name: string; visibility?: AssetVisibility; description?: string }) => {
     const form = new FormData();

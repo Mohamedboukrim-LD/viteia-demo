@@ -278,13 +278,20 @@ export interface paths {
         };
         /**
          * Read the telemetry of an experiment
-         * @description Two ways to read it. With `Accept: text/event-stream` the federation
+         * @description Three ways to read it. With `Accept: text/event-stream` the federation
          *     keeps the connection open and pushes one `sample` event per
          *     TelemetrySample as the testbeds produce them. With `Accept:
          *     application/json` it returns the samples recorded since `since`
-         *     (seconds from the start of the experiment), in one batch. The portal
-         *     uses the stream while the experiment runs and the batch to replay it.
-         *     The mock serves the batch only.
+         *     (seconds from the start of the experiment), in one batch. With
+         *     `Accept: text/csv` it returns the same batch as a file to open in a
+         *     spreadsheet (RFC 4180, UTF-8, header row): one row per sample; columns
+         *     `t` and `testbedId`, then one column per metric that appears in the
+         *     experiment, the common ones first and the others in alphabetical
+         *     order, nested values flattened (`robotPosition.x`); last, `events`
+         *     holds the types of the events detected, separated by `;`. A cell is
+         *     empty when the testbed does not report that metric. The portal uses
+         *     the stream while the experiment runs, the batch to replay it and the
+         *     CSV for download. The mock serves the batch and the CSV.
          */
         get: operations["getTelemetry"];
         put?: never;
@@ -309,6 +316,34 @@ export interface paths {
          *     says whether the QoS requested in the booking was met.
          */
         get: operations["getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/experiments/{experimentId}/results/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the report of an experiment
+         * @description The results as a document for people: what was tested (experiment,
+         *     scenario, assets with the version used, purpose and window of the
+         *     booking), the QoS requested, guaranteed and measured on each testbed,
+         *     the overall metrics, the timeline of the events detected and whether
+         *     the QoS was met. Built from the same data as
+         *     `GET /experiments/{experimentId}/results`, so the figures match.
+         *     Tagged PDF (PDF/UA), so screen readers can read it. It needs the
+         *     bearer token like every call: the portal downloads it with `fetch` and
+         *     saves the file, because a plain link cannot send the token.
+         */
+        get: operations["getResultsReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -802,7 +837,7 @@ export interface components {
             })[];
             /** @description Whether every testbed stayed within the QoS requested in the booking. */
             qosMet: boolean;
-            /** @description Downloadable report (format defined later). */
+            /** @description Path of the PDF report, `GET /experiments/{experimentId}/results/report`. */
             reportUrl?: string;
         };
         /**
@@ -1005,7 +1040,13 @@ export interface components {
         Cursor: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /**
+         * @description Set on file downloads (CSV, PDF). `attachment`, with a file name that starts with the experiment id.
+         * @example attachment; filename="ex-2027-0391-report.pdf"
+         */
+        ContentDisposition: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -1517,11 +1558,13 @@ export interface operations {
             /** @description The samples. */
             200: {
                 headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["TelemetryBatch"];
                     "text/event-stream": string;
+                    "text/csv": string;
                 };
             };
             404: components["responses"]["NotFound"];
@@ -1545,6 +1588,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExperimentResults"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The experiment is still running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/results-not-ready",
+                     *       "title": "Results are not available while the experiment runs",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getResultsReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experimentId: components["parameters"]["ExperimentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    "Content-Disposition": components["headers"]["ContentDisposition"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             404: components["responses"]["NotFound"];
