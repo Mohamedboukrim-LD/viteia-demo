@@ -1,5 +1,5 @@
 import { auth } from "./auth";
-import type { components, paths } from "./schema";
+import type { components, operations } from "./schema";
 
 export type Testbed = components["schemas"]["Testbed"];
 export type TestbedList = components["schemas"]["TestbedList"];
@@ -19,6 +19,12 @@ export type ExperimentResults = components["schemas"]["ExperimentResults"];
 export type Asset = components["schemas"]["Asset"];
 export type AssetVersionList = components["schemas"]["AssetVersionList"];
 export type AssetVisibility = components["schemas"]["AssetVisibility"];
+export type Availability = components["schemas"]["Availability"];
+export type BookingList = components["schemas"]["BookingList"];
+export type ExperimentList = components["schemas"]["ExperimentList"];
+export type AssetList = components["schemas"]["AssetList"];
+export type StatusChange = components["schemas"]["StatusChange"];
+export type StatusChangeList = components["schemas"]["StatusChangeList"];
 
 // Mock: http://localhost:4010 (Prism). Real gateway: set VITE_API_BASE to ".../v1".
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:4010";
@@ -53,6 +59,14 @@ async function get<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/* A file to save (CSV, PDF). A plain link cannot send the bearer token, so the
+   portal fetches the file and saves the Blob. */
+async function getBlob(path: string, accept: string): Promise<Blob> {
+  const res = await fetch(`${BASE}${path}`, { headers: { ...(await authHeaders()), Accept: accept } });
+  if (!res.ok) throw await readError(res, "GET", path);
+  return res.blob();
+}
+
 async function post<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method: "POST",
@@ -75,26 +89,35 @@ async function del(path: string): Promise<void> {
   if (!res.ok) throw await readError(res, "DELETE", path);
 }
 
-type ListTestbedsQuery = NonNullable<paths["/testbeds"]["get"]["parameters"]["query"]>;
+type QueryOf<Op extends keyof operations> = NonNullable<operations[Op]["parameters"]["query"]>;
+
+/* Arrays are comma-separated (`style: form, explode: false` in the spec);
+   undefined values and empty arrays are left out. */
+function withQuery(path: string, query: Record<string, string | number | string[] | undefined> = {}): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || (Array.isArray(value) && value.length === 0)) continue;
+    qs.set(key, Array.isArray(value) ? value.join(",") : String(value));
+  }
+  return qs.size ? `${path}?${qs}` : path;
+}
 
 export const api = {
   // The mock ignores query params and returns the whole catalogue; the client filters.
-  listTestbeds: (query?: ListTestbedsQuery) => {
-    const qs = new URLSearchParams();
-    if (query?.domain?.length) qs.set("domain", query.domain.join(","));
-    if (query?.country) qs.set("country", query.country);
-    if (query?.status) qs.set("status", query.status);
-    const suffix = qs.size ? `?${qs}` : "";
-    return get<TestbedList>(`/testbeds${suffix}`);
-  },
+  listTestbeds: (query?: QueryOf<"listTestbeds">) => get<TestbedList>(withQuery("/testbeds", query)),
   getTestbed: (id: string) => get<Testbed>(`/testbeds/${id}`),
   listTestbedCapabilities: (id: string) =>
     get<CapabilityList>(`/testbeds/${id}/capabilities`),
+  getTestbedAvailability: (id: string, query: QueryOf<"getTestbedAvailability">) =>
+    get<Availability>(withQuery(`/testbeds/${id}/availability`, query)),
+
+  listBookings: (query?: QueryOf<"listBookings">) => get<BookingList>(withQuery("/bookings", query)),
 
   createBooking: (body: BookingRequest) => post<Booking>("/bookings", body),
   getBooking: (id: string) => get<Booking>(`/bookings/${id}`),
   cancelBooking: (id: string) => del(`/bookings/${id}`),
 
+  listExperiments: (query?: QueryOf<"listExperiments">) => get<ExperimentList>(withQuery("/experiments", query)),
   createExperiment: (body: ExperimentRequest) => post<Experiment>("/experiments", body),
   getExperiment: (id: string) => get<Experiment>(`/experiments/${id}`),
   startExperiment: (id: string) => post<Experiment>(`/experiments/${id}/start`),
@@ -105,6 +128,8 @@ export const api = {
   getTelemetry: (id: string, since = 0) =>
     get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`),
   getResults: (id: string) => get<ExperimentResults>(`/experiments/${id}/results`),
+  downloadTelemetryCsv: (id: string) => getBlob(`/experiments/${id}/telemetry`, "text/csv"),
+  downloadReport: (id: string) => getBlob(`/experiments/${id}/results/report`, "application/pdf"),
 
   uploadAsset: (file: File, meta: { name: string; visibility?: AssetVisibility; description?: string }) => {
     const form = new FormData();
@@ -114,7 +139,13 @@ export const api = {
     if (meta.description) form.append("description", meta.description);
     return postForm<Asset>("/assets", form);
   },
+  listAssets: (query?: QueryOf<"listAssets">) => get<AssetList>(withQuery("/assets", query)),
   getAsset: (id: string) => get<Asset>(`/assets/${id}`),
   listAssetVersions: (id: string) => get<AssetVersionList>(`/assets/${id}/versions`),
   deleteAsset: (id: string) => del(`/assets/${id}`),
+
+  // Batch form. EventSource cannot send the bearer token, so a browser reads
+  // the stream form with fetch; the demo does not use it.
+  listStatusChanges: (query?: QueryOf<"listStatusChanges">) =>
+    get<StatusChangeList>(withQuery("/status-changes", query)),
 };

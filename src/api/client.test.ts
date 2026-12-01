@@ -105,3 +105,83 @@ describe("api.uploadAsset", () => {
     expect((init?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
   });
 });
+
+describe("api lists, availability and status changes", () => {
+  const urlOf = (fetchMock: ReturnType<typeof vi.spyOn>, i = 0) => new URL(String(fetchMock.mock.calls[i][0]));
+
+  it("sends filters as query parameters, arrays comma-separated", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { items: [], nextCursor: null }),
+    );
+    await api.listBookings({ status: ["confirmed", "pending"], testbed: "tb-sofia-robotics", limit: 10 });
+    await api.listExperiments({ booking: "bk-1", status: [] });
+    await api.listAssets();
+    const bookings = urlOf(fetchMock, 0);
+    expect(bookings.pathname).toBe("/bookings");
+    expect(bookings.searchParams.get("status")).toBe("confirmed,pending");
+    expect(bookings.searchParams.get("testbed")).toBe("tb-sofia-robotics");
+    expect(bookings.searchParams.get("limit")).toBe("10");
+    // Empty arrays and missing filters are left out.
+    expect(urlOf(fetchMock, 1).search).toBe("?booking=bk-1");
+    expect(urlOf(fetchMock, 2).search).toBe("");
+  });
+
+  it("asks for the availability of a testbed over a range", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { testbedId: "tb-sofia-robotics", capabilities: [], maintenance: [] }),
+    );
+    await api.getTestbedAvailability("tb-sofia-robotics", {
+      from: "2027-02-03T06:00:00Z",
+      to: "2027-02-03T18:00:00Z",
+      capability: ["cap-quadruped-01"],
+    });
+    const url = urlOf(fetchMock);
+    expect(url.pathname).toBe("/testbeds/tb-sofia-robotics/availability");
+    expect(url.searchParams.get("from")).toBe("2027-02-03T06:00:00Z");
+    expect(url.searchParams.get("to")).toBe("2027-02-03T18:00:00Z");
+    expect(url.searchParams.get("capability")).toBe("cap-quadruped-01");
+  });
+
+  it("reads the status changes after the last one seen", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(200, { items: [] }));
+    await api.listStatusChanges({ after: "sc-000813", resource: ["ex-2027-0391"] });
+    const url = urlOf(fetchMock);
+    expect(url.pathname).toBe("/status-changes");
+    expect(url.searchParams.get("after")).toBe("sc-000813");
+    expect(url.searchParams.get("resource")).toBe("ex-2027-0391");
+  });
+});
+
+describe("api downloads", () => {
+  it("asks for the report as PDF and returns it as a Blob", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200, headers: { "Content-Type": "application/pdf" } }),
+    );
+    const report = await api.downloadReport("ex-1");
+    expect(report).toBeInstanceOf(Blob);
+    expect(report.type).toBe("application/pdf");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/experiments\/ex-1\/results\/report$/);
+    const headers = init?.headers as Record<string, string>;
+    expect(headers.Accept).toBe("application/pdf");
+    expect(headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("asks for the telemetry as CSV", async () => {
+    const body = "t,testbedId\n0,tb-1\n";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(body, { status: 200, headers: { "Content-Type": "text/csv" } }),
+    );
+    const csv = await api.downloadTelemetryCsv("ex-1");
+    expect(await csv.text()).toBe(body);
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers.Accept).toBe("text/csv");
+  });
+
+  it("throws an ApiError when the results are not ready", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(409, { title: "Results are not available while the experiment runs", status: 409 }),
+    );
+    await expect(api.downloadReport("ex-1")).rejects.toMatchObject({ status: 409 });
+  });
+});

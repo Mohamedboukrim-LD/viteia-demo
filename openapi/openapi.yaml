@@ -1,15 +1,19 @@
 openapi: 3.1.0
 info:
   title: VITEIA TaaS API
-  version: 0.6.0
+  version: 0.8.0
   summary: Unified API for discovering, booking and running experiments on federated Virtual Worlds testbeds.
   description: |
     Draft specification prepared by Lasting Dynamics as the seed of task T3.3
     (VW TaaS APIs and interoperability requirements, deliverable D3.3).
 
     The API is organised by resource category: testbeds, bookings, experiments,
-    telemetry, results, assets and identity. Every operation except
-    `POST /auth/token` requires a bearer token issued by the federation.
+    telemetry, results, assets, identity and notifications. Every operation
+    except `POST /auth/token` requires a bearer token issued by the federation.
+
+    Lists that grow with use (bookings, experiments, assets) are paged: send
+    `limit`, then pass the `nextCursor` of each page as `cursor`, with the same
+    filters, until `nextCursor` is `null`.
 
     All data in the examples is fictional demo data for the kick-off video.
     It does not describe any real partner facility.
@@ -43,7 +47,7 @@ tags:
       (latency, frame rate, robot position, bandwidth) and events detected by the
       testbeds (zone violations, anomalies). Available as a stream or as batches.
   - name: results
-    description: Aggregated metrics, event list and report of an experiment once it is stopped or completed.
+    description: Aggregated metrics, event list and downloadable report (PDF) of an experiment once it is stopped or completed.
   - name: assets
     description: |
       The 3D content a user brings to the federation: scenes and models in
@@ -61,6 +65,14 @@ tags:
       operators. Token lifetime, refresh and the trusted identity providers are
       defined by the security framework of T2.4 (SmartAvatar); this category
       defines the surface the portal and the testbeds use.
+  - name: notifications
+    description: |
+      How a client learns that an asynchronous operation has finished without
+      polling the resource: a booking confirmed or rejected, an experiment
+      running or failed, an asset ready or rejected. Each one is a status
+      change, read as a stream or a batch (`GET /status-changes`) or received
+      on a webhook. No scope of its own: a caller receives the status changes
+      of the resources it may read.
 
 paths:
   /testbeds:
@@ -173,7 +185,130 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /testbeds/{testbedId}/availability:
+    get:
+      tags: [testbeds]
+      operationId: getTestbedAvailability
+      summary: When the capabilities of a testbed are free
+      description: |
+        For each capability, the quantity free for booking over a time range,
+        as consecutive slots: a new slot starts whenever the free quantity
+        changes. Planned maintenance is listed too, and every capability is at
+        0 during it. Bookings of other organisations lower the free quantity
+        but are not shown. The answer is information, not a hold: a booking
+        made afterwards is still rejected with a `quantity` violation if
+        someone else booked the units in between.
+      parameters:
+        - $ref: '#/components/parameters/TestbedId'
+        - name: from
+          in: query
+          required: true
+          description: Start of the range.
+          schema:
+            type: string
+            format: date-time
+            example: '2027-02-03T06:00:00Z'
+        - name: to
+          in: query
+          required: true
+          description: End of the range, at most 31 days after `from`.
+          schema:
+            type: string
+            format: date-time
+            example: '2027-02-03T18:00:00Z'
+        - name: capability
+          in: query
+          required: false
+          description: Keep only these capabilities. All of them by default.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: false
+      responses:
+        '200':
+          description: The availability over the range.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+              examples:
+                sofiaRobotics:
+                  $ref: '#/components/examples/AvailabilitySofiaRobotics'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: The range is empty, reversed or longer than 31 days.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/invalid-range
+                title: Time range is not valid
+                status: 422
+                detail: The range may cover at most 31 days.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /bookings:
+    get:
+      tags: [bookings]
+      operationId: listBookings
+      summary: List bookings
+      description: |
+        The bookings the caller may see: a `user` sees those of their
+        organisation, a `testbed-operator` those on the testbeds they operate,
+        a `federation-admin` all of them. Filters are combined with AND.
+        Ordered by the start of the window, earliest first; use `from` to
+        start at today.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Keep only bookings in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/BookingStatus'
+          style: form
+          explode: false
+        - name: testbed
+          in: query
+          required: false
+          description: Keep only bookings with resources on this testbed.
+          schema:
+            type: string
+            pattern: '^tb-[a-z0-9-]+$'
+        - name: from
+          in: query
+          required: false
+          description: Keep only bookings whose window ends after this instant.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Keep only bookings whose window starts before this instant.
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of bookings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingList'
+              examples:
+                mine:
+                  $ref: '#/components/examples/BookingListMine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [bookings]
       operationId: createBooking
@@ -183,7 +318,10 @@ paths:
         catalogue (quantity available, QoS guaranteed) and answers with the
         booking and its status. A multi-testbed booking is confirmed only if
         every testbed can satisfy its part; otherwise it is rejected with the
-        violations listed, so the client can propose an alternative.
+        violations listed, so the client can propose an alternative. When a
+        testbed has to confirm by hand the status is `pending`; the change to
+        `confirmed` or `rejected` arrives as a status change (notifications).
+        Check `GET /testbeds/{testbedId}/availability` first to pick a window.
       requestBody:
         required: true
         content:
@@ -266,6 +404,53 @@ paths:
                 status: 409
 
   /experiments:
+    get:
+      tags: [experiments]
+      operationId: listExperiments
+      summary: List experiments
+      description: |
+        The experiments of the bookings the caller may see (same rule as
+        `GET /bookings`). Filters are combined with AND; `booking` gives the
+        experiments of one booking. Newest first.
+      parameters:
+        - name: booking
+          in: query
+          required: false
+          description: Keep only the experiments of this booking.
+          schema:
+            type: string
+            pattern: '^bk-[a-z0-9-]+$'
+        - name: status
+          in: query
+          required: false
+          description: Keep only experiments in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ExperimentStatus'
+          style: form
+          explode: false
+        - name: testbed
+          in: query
+          required: false
+          description: Keep only experiments with a step on this testbed.
+          schema:
+            type: string
+            pattern: '^tb-[a-z0-9-]+$'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of experiments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentList'
+              examples:
+                ofBooking:
+                  $ref: '#/components/examples/ExperimentListOfBooking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [experiments]
       operationId: createExperiment
@@ -346,8 +531,10 @@ paths:
       description: |
         Asks every testbed in the workflow to start its step. Returns as soon as
         the federation has accepted the request; the status moves to `running`
-        when all testbeds confirm, and progress arrives on the telemetry stream
-        (tranche 4).
+        when all testbeds confirm, or to `failed` if one does not. Follow it
+        with the status changes (`GET /status-changes?resource=` or a webhook)
+        instead of polling the experiment. Samples arrive on the telemetry
+        stream (tranche 4).
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
@@ -423,7 +610,7 @@ paths:
       tags: [experiments]
       operationId: stopExperiment
       summary: Stop an experiment
-      description: Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`.
+      description: Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`, which arrives as a status change.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
@@ -445,13 +632,20 @@ paths:
       operationId: getTelemetry
       summary: Read the telemetry of an experiment
       description: |
-        Two ways to read it. With `Accept: text/event-stream` the federation
+        Three ways to read it. With `Accept: text/event-stream` the federation
         keeps the connection open and pushes one `sample` event per
         TelemetrySample as the testbeds produce them. With `Accept:
         application/json` it returns the samples recorded since `since`
-        (seconds from the start of the experiment), in one batch. The portal
-        uses the stream while the experiment runs and the batch to replay it.
-        The mock serves the batch only.
+        (seconds from the start of the experiment), in one batch. With
+        `Accept: text/csv` it returns the same batch as a file to open in a
+        spreadsheet (RFC 4180, UTF-8, header row): one row per sample; columns
+        `t` and `testbedId`, then one column per metric that appears in the
+        experiment, the common ones first and the others in alphabetical
+        order, nested values flattened (`robotPosition.x`); last, `events`
+        holds the types of the events detected, separated by `;`. A cell is
+        empty when the testbed does not report that metric. The portal uses
+        the stream while the experiment runs, the batch to replay it and the
+        CSV for download. The mock serves the batch and the CSV.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
         - name: since
@@ -465,6 +659,9 @@ paths:
       responses:
         '200':
           description: The samples.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
           content:
             application/json:
               schema:
@@ -476,6 +673,18 @@ paths:
               schema:
                 type: string
                 description: "One `event: sample` per TelemetrySample, with the JSON in the `data` field."
+            text/csv:
+              schema:
+                type: string
+              examples:
+                highwayTwin:
+                  summary: since=18, first rows
+                  value: |
+                    t,testbedId,latencyMs,frameRate,bandwidthMbps,robotPosition.x,robotPosition.y,robotPosition.z,robotSpeedMs,headsetsConnected,sensorsOnline,workersOnSite,events
+                    20,tb-sofia-robotics,18,,,4,0,0,0.8,,12,6,zone-violation
+                    20,tb-oulu-5g-xr,12,87,425,,,,,2,,,
+                    22,tb-sofia-robotics,22,,,4.8,0,0,0,,12,6,robot-stopped
+                    22,tb-oulu-5g-xr,14,90,416,,,,,2,,,
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -513,7 +722,92 @@ paths:
                 title: Results are not available while the experiment runs
                 status: 409
 
+  /experiments/{experimentId}/results/report:
+    get:
+      tags: [results]
+      operationId: getResultsReport
+      summary: Download the report of an experiment
+      description: |
+        The results as a document for people: what was tested (experiment,
+        scenario, assets with the version used, purpose and window of the
+        booking), the QoS requested, guaranteed and measured on each testbed,
+        the overall metrics, the timeline of the events detected and whether
+        the QoS was met. Built from the same data as
+        `GET /experiments/{experimentId}/results`, so the figures match.
+        Tagged PDF (PDF/UA), so screen readers can read it. It needs the
+        bearer token like every call: the portal downloads it with `fetch` and
+        saves the file, because a plain link cannot send the token.
+      parameters:
+        - $ref: '#/components/parameters/ExperimentId'
+      responses:
+        '200':
+          description: The report.
+          headers:
+            Content-Disposition:
+              $ref: '#/components/headers/ContentDisposition'
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The experiment is still running.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/results-not-ready
+                title: Results are not available while the experiment runs
+                status: 409
+
   /assets:
+    get:
+      tags: [assets]
+      operationId: listAssets
+      summary: List assets
+      description: |
+        The assets the caller may read, by the visibility rules: for a `user`,
+        those of their organisation. Each item is the latest version, as in
+        `GET /assets/{assetId}`. Filters are combined with AND. Newest first.
+      parameters:
+        - name: name
+          in: query
+          required: false
+          description: Keep only the asset with this stable name.
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Keep only assets whose latest version is in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/AssetStatus'
+          style: form
+          explode: false
+        - name: visibility
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AssetVisibility'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of assets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetList'
+              examples:
+                mine:
+                  $ref: '#/components/examples/AssetListMine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [assets]
       operationId: uploadAsset
@@ -522,7 +816,8 @@ paths:
         Multipart upload of one glTF 2.0 file with its metadata. The federation
         validates the file (glTF 2.0, size limit, no external references),
         stores it and answers `201` with status `processing`; the status becomes
-        `ready` once the file is validated and converted for every engine.
+        `ready` once the file is validated and converted for every engine, and
+        that change arrives as a status change.
         Uploading a file with the `name` of an existing asset of the same
         organisation creates a new version of that asset.
       requestBody:
@@ -706,6 +1001,190 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /status-changes:
+    get:
+      tags: [notifications]
+      operationId: listStatusChanges
+      summary: Follow the status of bookings, experiments and assets
+      description: |
+        The same two forms as the telemetry. With `Accept: text/event-stream`
+        the connection stays open and the federation pushes one
+        `status-change` event per StatusChange, with its `id` as the event id;
+        a client that reconnects sends `Last-Event-ID` and misses nothing.
+        With `Accept: application/json` it returns, oldest first, the changes
+        that came after `after`; call again with the `id` of the last item to
+        continue. Changes are kept for 7 days. The mock serves the batch only.
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Id of the last StatusChange already seen. Omit to start from the oldest one kept.
+          schema:
+            type: string
+            pattern: '^sc-[a-z0-9-]+$'
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Stream form, on reconnection. Same meaning as `after`.
+          schema:
+            type: string
+        - name: resource
+          in: query
+          required: false
+          description: Keep only the changes of these resources (ids of bookings, experiments or assets).
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: false
+        - name: kind
+          in: query
+          required: false
+          description: Keep only the changes of these kinds of resource.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/ResourceKind'
+          style: form
+          explode: false
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The status changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusChangeList'
+              examples:
+                highwayTwin:
+                  $ref: '#/components/examples/StatusChangesHighwayTwin'
+            text/event-stream:
+              schema:
+                type: string
+                description: "One `event: status-change` per StatusChange, with its `id` in the `id` field and the JSON in the `data` field."
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /webhooks:
+    get:
+      tags: [notifications]
+      operationId: listWebhooks
+      summary: List the webhooks of the caller
+      description: The webhooks created with the caller's identity. Secrets are never returned.
+      responses:
+        '200':
+          description: The webhooks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookList'
+              example:
+                items:
+                  - { id: wh-ci-pipeline, url: 'https://ci.demo-construction.example/viteia', kinds: [experiment], createdAt: '2027-01-20T10:20:00Z' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [notifications]
+      operationId: createWebhook
+      summary: Receive status changes on a URL
+      description: |
+        For services that cannot keep a stream open, such as a CI pipeline or
+        a testbed adapter. The federation sends every status change of the
+        chosen kinds to `url` (see the `statusChange` webhook). This answer is
+        the only time the signing secret is shown.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookRequest'
+            example:
+              url: https://ci.demo-construction.example/viteia
+              kinds: [experiment]
+      responses:
+        '201':
+          description: The webhook, with its signing secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookCreated'
+              example:
+                id: wh-ci-pipeline
+                url: https://ci.demo-construction.example/viteia
+                kinds: [experiment]
+                createdAt: '2027-01-20T10:20:00Z'
+                secret: whsec_demo_6f1c2e9a4b7d40c8a1e3f5b2d9c7a6e4
+        '422':
+          description: The URL is not an absolute HTTPS URL.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/webhook-url-invalid
+                title: Webhook URL must use HTTPS
+                status: 422
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /webhooks/{webhookId}:
+    delete:
+      tags: [notifications]
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      description: Deliveries stop at once; changes already being retried are dropped.
+      parameters:
+        - $ref: '#/components/parameters/WebhookId'
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+webhooks:
+  statusChange:
+    post:
+      tags: [notifications]
+      operationId: receiveStatusChange
+      summary: A status change, sent to a webhook URL
+      description: |
+        Sent by the federation to every webhook whose `kinds` include the kind
+        of the change. Delivery is at least once, so drop duplicates by `id`.
+        Order is not guaranteed: compare `occurredAt`, or read the resource. A
+        2xx answer within 10 seconds counts as delivered; otherwise the
+        federation retries with growing delays for 24 hours, then gives up (the
+        change can still be read from `GET /status-changes` for 7 days).
+      security: []
+      parameters:
+        - name: Viteia-Signature
+          in: header
+          required: true
+          description: |
+            `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" keyed with the webhook secret>`.
+            Reject the delivery if the signature does not match or `t` is more than 5 minutes old.
+          schema:
+            type: string
+          example: t=1801645384,v1=5d2c0b7f3e9a41c6b8d0e2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusChange'
+            example:
+              id: sc-000927
+              kind: experiment
+              resourceId: ex-2027-0402
+              status: failed
+              previousStatus: starting
+              occurredAt: '2027-02-04T14:03:04Z'
+              testbedId: tb-oulu-5g-xr
+              detail: Step 2 was not confirmed by tb-oulu-5g-xr within 60 s.
+      responses:
+        '2XX':
+          description: Received. Any 2xx answer counts as delivered.
+
 components:
   parameters:
     TestbedId:
@@ -740,6 +1219,31 @@ components:
         type: string
         pattern: '^as-[a-z0-9-]+$'
         example: as-tunnel-entrance
+    WebhookId:
+      name: webhookId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^wh-[a-z0-9-]+$'
+        example: wh-ci-pipeline
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items returned.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The `nextCursor` of the previous page, sent with the same filters. Omit for the first page.
+      schema:
+        type: string
 
   responses:
     NotFound:
@@ -762,6 +1266,13 @@ components:
             type: https://api.viteia.example/problems/unauthorized
             title: Authentication required
             status: 401
+
+  headers:
+    ContentDisposition:
+      description: Set on file downloads (CSV, PDF). `attachment`, with a file name that starts with the experiment id.
+      schema:
+        type: string
+      example: attachment; filename="ex-2027-0391-report.pdf"
 
   schemas:
     Domain:
@@ -896,6 +1407,51 @@ components:
           items:
             $ref: '#/components/schemas/Capability'
 
+    AvailabilitySlot:
+      allOf:
+        - $ref: '#/components/schemas/TimeWindow'
+        - type: object
+          required: [available]
+          properties:
+            available:
+              type: integer
+              minimum: 0
+              description: Units of the capability free for the whole slot.
+
+    CapabilityAvailability:
+      type: object
+      required: [capabilityId, quantity, slots]
+      properties:
+        capabilityId:
+          type: string
+        quantity:
+          type: integer
+          minimum: 0
+          description: Units the testbed has in all, as in the capability list.
+        slots:
+          type: array
+          description: Consecutive slots covering the whole range.
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+
+    Availability:
+      type: object
+      required: [testbedId, window, capabilities, maintenance]
+      properties:
+        testbedId:
+          type: string
+        window:
+          $ref: '#/components/schemas/TimeWindow'
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapabilityAvailability'
+        maintenance:
+          type: array
+          description: Planned maintenance inside the range. Every capability is at 0 during it.
+          items:
+            $ref: '#/components/schemas/TimeWindow'
+
     TimeWindow:
       type: object
       required: [start, end]
@@ -989,6 +1545,18 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    BookingList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Booking'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
 
     QoSViolation:
       type: object
@@ -1104,6 +1672,18 @@ components:
         telemetryStream:
           type: [string, 'null']
           description: Path of the telemetry stream while running (tranche 4).
+
+    ExperimentList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Experiment'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
 
     ExperimentEvent:
       type: object
@@ -1258,7 +1838,7 @@ components:
           description: Whether every testbed stayed within the QoS requested in the booking.
         reportUrl:
           type: string
-          description: Downloadable report (format defined later).
+          description: Path of the PDF report, `GET /experiments/{experimentId}/results/report`.
 
     AssetVisibility:
       type: string
@@ -1318,6 +1898,18 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    AssetList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
 
     AssetVersion:
       type: object
@@ -1433,6 +2025,103 @@ components:
         expiresAt:
           type: string
           format: date-time
+
+    ResourceKind:
+      type: string
+      enum: [booking, experiment, asset]
+
+    StatusChange:
+      type: object
+      description: |
+        A booking, experiment or asset moved to a new status. Named apart from
+        the events injected into an experiment and the events in telemetry.
+      required: [id, kind, resourceId, status, previousStatus, occurredAt]
+      properties:
+        id:
+          type: string
+          pattern: '^sc-[a-z0-9-]+$'
+          description: Grows with time. Used as `after`, as the stream event id and to drop duplicate webhook deliveries.
+        kind:
+          $ref: '#/components/schemas/ResourceKind'
+        resourceId:
+          type: string
+          description: Id of the booking (`bk-`), experiment (`ex-`) or asset (`as-`).
+        status:
+          type: string
+          description: New status, a BookingStatus, ExperimentStatus or AssetStatus according to `kind`.
+        previousStatus:
+          type: [string, 'null']
+          description: '`null` when the resource was just created.'
+        occurredAt:
+          type: string
+          format: date-time
+        testbedId:
+          type: string
+          description: The testbed whose answer caused the change, when one did, e.g. the testbed that failed to start its step.
+        detail:
+          type: string
+          description: Readable reason, mostly for `rejected` and `failed`.
+
+    StatusChangeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/StatusChange'
+
+    WebhookRequest:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          format: uri
+          pattern: '^https://'
+        kinds:
+          type: array
+          description: Kinds of resource whose changes are sent. All of them by default.
+          items:
+            $ref: '#/components/schemas/ResourceKind'
+
+    Webhook:
+      type: object
+      required: [id, url, kinds, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: '^wh-[a-z0-9-]+$'
+        url:
+          type: string
+          format: uri
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResourceKind'
+        createdAt:
+          type: string
+          format: date-time
+
+    WebhookCreated:
+      allOf:
+        - $ref: '#/components/schemas/Webhook'
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              description: Key of the HMAC-SHA256 in `Viteia-Signature`. Shown only in this answer.
+
+    WebhookList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Webhook'
 
     Problem:
       type: object
@@ -1794,6 +2483,105 @@ components:
         sizeBytes: 1843200
         ownerOrganisation: Demo construction company
         createdAt: '2027-02-02T16:40:00Z'
+    AvailabilitySofiaRobotics:
+      summary: The day of the tunnel inspection, before it was booked
+      value:
+        testbedId: tb-sofia-robotics
+        window: { start: '2027-02-03T06:00:00Z', end: '2027-02-03T18:00:00Z' }
+        capabilities:
+          - capabilityId: cap-quadruped-01
+            quantity: 2
+            slots:
+              - { start: '2027-02-03T06:00:00Z', end: '2027-02-03T13:00:00Z', available: 2 }
+              - { start: '2027-02-03T13:00:00Z', end: '2027-02-03T15:00:00Z', available: 1 }
+              - { start: '2027-02-03T15:00:00Z', end: '2027-02-03T16:00:00Z', available: 2 }
+              - { start: '2027-02-03T16:00:00Z', end: '2027-02-03T18:00:00Z', available: 0 }
+          - capabilityId: cap-dt-engine
+            quantity: 1
+            slots:
+              - { start: '2027-02-03T06:00:00Z', end: '2027-02-03T13:00:00Z', available: 1 }
+              - { start: '2027-02-03T13:00:00Z', end: '2027-02-03T15:00:00Z', available: 0 }
+              - { start: '2027-02-03T15:00:00Z', end: '2027-02-03T16:00:00Z', available: 1 }
+              - { start: '2027-02-03T16:00:00Z', end: '2027-02-03T18:00:00Z', available: 0 }
+        maintenance:
+          - { start: '2027-02-03T16:00:00Z', end: '2027-02-03T18:00:00Z' }
+    BookingListMine:
+      value:
+        items:
+          - id: bk-2027-0128
+            status: cancelled
+            purpose: Robot dry run before the tunnel inspection
+            window: { start: '2027-02-01T09:00:00Z', end: '2027-02-01T10:00:00Z' }
+            resources:
+              - { testbedId: tb-sofia-robotics, capabilityId: cap-quadruped-01, quantity: 1, guaranteedQos: { maxLatencyMs: 30, minFrameRate: null } }
+            testbedIds: [tb-sofia-robotics]
+            createdAt: '2027-01-18T15:40:00Z'
+          - id: bk-2027-0142
+            status: confirmed
+            purpose: Test a digital twin of a highway construction site with a robot inspecting a tunnel
+            window: { start: '2027-02-03T09:00:00Z', end: '2027-02-03T11:00:00Z' }
+            resources:
+              - { testbedId: tb-sofia-robotics, capabilityId: cap-quadruped-01, quantity: 1, guaranteedQos: { maxLatencyMs: 18, minFrameRate: null } }
+              - { testbedId: tb-sofia-robotics, capabilityId: cap-dt-engine, quantity: 1, guaranteedQos: { maxLatencyMs: 20, minFrameRate: 90 } }
+              - { testbedId: tb-oulu-5g-xr, capabilityId: cap-5g-slice, quantity: 1, guaranteedQos: { maxLatencyMs: 12, minFrameRate: null } }
+              - { testbedId: tb-oulu-5g-xr, capabilityId: cap-xr-headset, quantity: 2, guaranteedQos: { maxLatencyMs: 20, minFrameRate: 90 } }
+            qos: { maxLatencyMs: 20, minFrameRate: 90 }
+            testbedIds: [tb-sofia-robotics, tb-oulu-5g-xr]
+            createdAt: '2027-01-20T10:15:00Z'
+        nextCursor: null
+    ExperimentListOfBooking:
+      summary: GET /experiments?booking=bk-2027-0142
+      value:
+        items:
+          - id: ex-2027-0391
+            bookingId: bk-2027-0142
+            name: Tunnel inspection with quadruped robot
+            status: running
+            testbedIds: [tb-sofia-robotics, tb-oulu-5g-xr]
+            scenario:
+              name: highway-site-tunnel-inspection
+              assetIds: [as-tunnel-entrance]
+              parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+            steps:
+              - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
+              - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
+            createdAt: '2027-02-03T09:02:10Z'
+            startedAt: '2027-02-03T09:03:00Z'
+            stoppedAt: null
+            telemetryStream: /experiments/ex-2027-0391/telemetry
+        nextCursor: null
+    AssetListMine:
+      value:
+        items:
+          - id: as-tunnel-entrance
+            name: tunnel_entrance_v3
+            description: Highway tunnel north entrance, as built, week 5
+            format: model/gltf-binary
+            version: 3
+            status: ready
+            visibility: booking
+            sizeBytes: 1843200
+            ownerOrganisation: Demo construction company
+            createdAt: '2027-02-02T16:40:00Z'
+          - id: as-tower-crane
+            name: tower_crane
+            description: Tower crane with animated jib
+            format: model/gltf-binary
+            version: 1
+            status: ready
+            visibility: private
+            sizeBytes: 942080
+            ownerOrganisation: Demo construction company
+            createdAt: '2027-01-15T11:20:00Z'
+        nextCursor: null
+    StatusChangesHighwayTwin:
+      summary: The site model becomes ready, then the experiment is created and started
+      value:
+        items:
+          - { id: sc-000809, kind: asset, resourceId: as-tunnel-entrance, status: ready, previousStatus: processing, occurredAt: '2027-02-02T16:41:10Z' }
+          - { id: sc-000812, kind: experiment, resourceId: ex-2027-0391, status: created, previousStatus: null, occurredAt: '2027-02-03T09:02:10Z' }
+          - { id: sc-000813, kind: experiment, resourceId: ex-2027-0391, status: starting, previousStatus: created, occurredAt: '2027-02-03T09:03:00Z' }
+          - { id: sc-000814, kind: experiment, resourceId: ex-2027-0391, status: running, previousStatus: starting, occurredAt: '2027-02-03T09:03:04Z' }
     Catalogue:
       value:
         total: 10
