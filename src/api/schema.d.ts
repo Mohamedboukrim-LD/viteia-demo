@@ -68,6 +68,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/testbeds/{testbedId}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When the capabilities of a testbed are free
+         * @description For each capability, the quantity free for booking over a time range,
+         *     as consecutive slots: a new slot starts whenever the free quantity
+         *     changes. Planned maintenance is listed too, and every capability is at
+         *     0 during it. Bookings of other organisations lower the free quantity
+         *     but are not shown. The answer is information, not a hold: a booking
+         *     made afterwards is still rejected with a `quantity` violation if
+         *     someone else booked the units in between.
+         */
+        get: operations["getTestbedAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bookings": {
         parameters: {
             query?: never;
@@ -75,7 +101,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List bookings
+         * @description The bookings the caller may see: a `user` sees those of their
+         *     organisation, a `testbed-operator` those on the testbeds they operate,
+         *     a `federation-admin` all of them. Filters are combined with AND.
+         *     Ordered by the start of the window, earliest first; use `from` to
+         *     start at today.
+         */
+        get: operations["listBookings"];
         put?: never;
         /**
          * Book resources on one or more testbeds
@@ -83,7 +117,10 @@ export interface paths {
          *     catalogue (quantity available, QoS guaranteed) and answers with the
          *     booking and its status. A multi-testbed booking is confirmed only if
          *     every testbed can satisfy its part; otherwise it is rejected with the
-         *     violations listed, so the client can propose an alternative.
+         *     violations listed, so the client can propose an alternative. When a
+         *     testbed has to confirm by hand the status is `pending`; the change to
+         *     `confirmed` or `rejected` arrives as a status change (notifications).
+         *     Check `GET /testbeds/{testbedId}/availability` first to pick a window.
          */
         post: operations["createBooking"];
         delete?: never;
@@ -123,7 +160,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List experiments
+         * @description The experiments of the bookings the caller may see (same rule as
+         *     `GET /bookings`). Filters are combined with AND; `booking` gives the
+         *     experiments of one booking. Newest first.
+         */
+        get: operations["listExperiments"];
         put?: never;
         /**
          * Create an experiment inside a confirmed booking
@@ -171,8 +214,10 @@ export interface paths {
          * Start an experiment
          * @description Asks every testbed in the workflow to start its step. Returns as soon as
          *     the federation has accepted the request; the status moves to `running`
-         *     when all testbeds confirm, and progress arrives on the telemetry stream
-         *     (tranche 4).
+         *     when all testbeds confirm, or to `failed` if one does not. Follow it
+         *     with the status changes (`GET /status-changes?resource=` or a webhook)
+         *     instead of polling the experiment. Samples arrive on the telemetry
+         *     stream (tranche 4).
          */
         post: operations["startExperiment"];
         delete?: never;
@@ -215,7 +260,7 @@ export interface paths {
         put?: never;
         /**
          * Stop an experiment
-         * @description Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`.
+         * @description Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`, which arrives as a status change.
          */
         post: operations["stopExperiment"];
         delete?: never;
@@ -279,14 +324,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List assets
+         * @description The assets the caller may read, by the visibility rules: for a `user`,
+         *     those of their organisation. Each item is the latest version, as in
+         *     `GET /assets/{assetId}`. Filters are combined with AND. Newest first.
+         */
+        get: operations["listAssets"];
         put?: never;
         /**
          * Upload a 3D asset
          * @description Multipart upload of one glTF 2.0 file with its metadata. The federation
          *     validates the file (glTF 2.0, size limit, no external references),
          *     stores it and answers `201` with status `processing`; the status becomes
-         *     `ready` once the file is validated and converted for every engine.
+         *     `ready` once the file is validated and converted for every engine, and
+         *     that change arrives as a status change.
          *     Uploading a file with the `name` of an existing asset of the same
          *     organisation creates a new version of that asset.
          */
@@ -385,8 +437,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/status-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the status of bookings, experiments and assets
+         * @description The same two forms as the telemetry. With `Accept: text/event-stream`
+         *     the connection stays open and the federation pushes one
+         *     `status-change` event per StatusChange, with its `id` as the event id;
+         *     a client that reconnects sends `Last-Event-ID` and misses nothing.
+         *     With `Accept: application/json` it returns, oldest first, the changes
+         *     that came after `after`; call again with the `id` of the last item to
+         *     continue. Changes are kept for 7 days. The mock serves the batch only.
+         */
+        get: operations["listStatusChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the webhooks of the caller
+         * @description The webhooks created with the caller's identity. Secrets are never returned.
+         */
+        get: operations["listWebhooks"];
+        put?: never;
+        /**
+         * Receive status changes on a URL
+         * @description For services that cannot keep a stream open, such as a CI pipeline or
+         *     a testbed adapter. The federation sends every status change of the
+         *     chosen kinds to `url` (see the `statusChange` webhook). This answer is
+         *     the only time the signing secret is shown.
+         */
+        post: operations["createWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/{webhookId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a webhook
+         * @description Deliveries stop at once; changes already being retried are dropped.
+         */
+        delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
-export type webhooks = Record<string, never>;
+export interface webhooks {
+    statusChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A status change, sent to a webhook URL
+         * @description Sent by the federation to every webhook whose `kinds` include the kind
+         *     of the change. Delivery is at least once, so drop duplicates by `id`.
+         *     Order is not guaranteed: compare `occurredAt`, or read the resource. A
+         *     2xx answer within 10 seconds counts as delivered; otherwise the
+         *     federation retries with growing delays for 24 hours, then gives up (the
+         *     change can still be read from `GET /status-changes` for 7 days).
+         */
+        post: operations["receiveStatusChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+}
 export interface components {
     schemas: {
         /**
@@ -452,6 +603,24 @@ export interface components {
             testbedId: string;
             items: components["schemas"]["Capability"][];
         };
+        AvailabilitySlot: components["schemas"]["TimeWindow"] & {
+            /** @description Units of the capability free for the whole slot. */
+            available: number;
+        };
+        CapabilityAvailability: {
+            capabilityId: string;
+            /** @description Units the testbed has in all, as in the capability list. */
+            quantity: number;
+            /** @description Consecutive slots covering the whole range. */
+            slots: components["schemas"]["AvailabilitySlot"][];
+        };
+        Availability: {
+            testbedId: string;
+            window: components["schemas"]["TimeWindow"];
+            capabilities: components["schemas"]["CapabilityAvailability"][];
+            /** @description Planned maintenance inside the range. Every capability is at 0 during it. */
+            maintenance: components["schemas"]["TimeWindow"][];
+        };
         TimeWindow: {
             /** Format: date-time */
             start: string;
@@ -492,6 +661,11 @@ export interface components {
             testbedIds?: string[];
             /** Format: date-time */
             createdAt: string;
+        };
+        BookingList: {
+            items: components["schemas"]["Booking"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
         };
         QoSViolation: {
             testbedId: string;
@@ -545,6 +719,11 @@ export interface components {
             stoppedAt?: string | null;
             /** @description Path of the telemetry stream while running (tranche 4). */
             telemetryStream?: string | null;
+        };
+        ExperimentList: {
+            items: components["schemas"]["Experiment"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
         };
         ExperimentEvent: {
             /** @description Event type agreed in the scenario, e.g. `obstacle`, `network-degradation`, `sensor-failure`. */
@@ -660,6 +839,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        AssetList: {
+            items: components["schemas"]["Asset"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
+        };
         AssetVersion: {
             version: number;
             sizeBytes: number;
@@ -718,6 +902,54 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        /** @enum {string} */
+        ResourceKind: "booking" | "experiment" | "asset";
+        /**
+         * @description A booking, experiment or asset moved to a new status. Named apart from
+         *     the events injected into an experiment and the events in telemetry.
+         */
+        StatusChange: {
+            /** @description Grows with time. Used as `after`, as the stream event id and to drop duplicate webhook deliveries. */
+            id: string;
+            kind: components["schemas"]["ResourceKind"];
+            /** @description Id of the booking (`bk-`), experiment (`ex-`) or asset (`as-`). */
+            resourceId: string;
+            /** @description New status, a BookingStatus, ExperimentStatus or AssetStatus according to `kind`. */
+            status: string;
+            /** @description `null` when the resource was just created. */
+            previousStatus: string | null;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description The testbed whose answer caused the change, when one did, e.g. the testbed that failed to start its step. */
+            testbedId?: string;
+            /** @description Readable reason, mostly for `rejected` and `failed`. */
+            detail?: string;
+        };
+        StatusChangeList: {
+            /** @description Oldest first. */
+            items: components["schemas"]["StatusChange"][];
+        };
+        WebhookRequest: {
+            /** Format: uri */
+            url: string;
+            /** @description Kinds of resource whose changes are sent. All of them by default. */
+            kinds?: components["schemas"]["ResourceKind"][];
+        };
+        Webhook: {
+            id: string;
+            /** Format: uri */
+            url: string;
+            kinds: components["schemas"]["ResourceKind"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        WebhookCreated: components["schemas"]["Webhook"] & {
+            /** @description Key of the HMAC-SHA256 in `Viteia-Signature`. Shown only in this answer. */
+            secret: string;
+        };
+        WebhookList: {
+            items: components["schemas"]["Webhook"][];
+        };
         /** @description Error body, RFC 9457. */
         Problem: {
             /** Format: uri */
@@ -766,6 +998,11 @@ export interface components {
         BookingId: string;
         ExperimentId: string;
         AssetId: string;
+        WebhookId: string;
+        /** @description Maximum number of items returned. */
+        Limit: number;
+        /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+        Cursor: string;
     };
     requestBodies: never;
     headers: never;
@@ -844,6 +1081,88 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getTestbedAvailability: {
+        parameters: {
+            query: {
+                /** @description Start of the range. */
+                from: string;
+                /** @description End of the range, at most 31 days after `from`. */
+                to: string;
+                /** @description Keep only these capabilities. All of them by default. */
+                capability?: string[];
+            };
+            header?: never;
+            path: {
+                testbedId: components["parameters"]["TestbedId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The availability over the range. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Availability"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            /** @description The range is empty, reversed or longer than 31 days. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/invalid-range",
+                     *       "title": "Time range is not valid",
+                     *       "status": 422,
+                     *       "detail": "The range may cover at most 31 days."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listBookings: {
+        parameters: {
+            query?: {
+                /** @description Keep only bookings in one of these statuses. */
+                status?: components["schemas"]["BookingStatus"][];
+                /** @description Keep only bookings with resources on this testbed. */
+                testbed?: string;
+                /** @description Keep only bookings whose window ends after this instant. */
+                from?: string;
+                /** @description Keep only bookings whose window starts before this instant. */
+                to?: string;
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of bookings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     createBooking: {
@@ -954,6 +1273,38 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listExperiments: {
+        parameters: {
+            query?: {
+                /** @description Keep only the experiments of this booking. */
+                booking?: string;
+                /** @description Keep only experiments in one of these statuses. */
+                status?: components["schemas"]["ExperimentStatus"][];
+                /** @description Keep only experiments with a step on this testbed. */
+                testbed?: string;
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of experiments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     createExperiment: {
@@ -1215,6 +1566,37 @@ export interface operations {
             };
         };
     };
+    listAssets: {
+        parameters: {
+            query?: {
+                /** @description Keep only the asset with this stable name. */
+                name?: string;
+                /** @description Keep only assets whose latest version is in one of these statuses. */
+                status?: components["schemas"]["AssetStatus"][];
+                visibility?: components["schemas"]["AssetVisibility"];
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of assets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     uploadAsset: {
         parameters: {
             query?: never;
@@ -1473,6 +1855,197 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listStatusChanges: {
+        parameters: {
+            query?: {
+                /** @description Id of the last StatusChange already seen. Omit to start from the oldest one kept. */
+                after?: string;
+                /** @description Keep only the changes of these resources (ids of bookings, experiments or assets). */
+                resource?: string[];
+                /** @description Keep only the changes of these kinds of resource. */
+                kind?: components["schemas"]["ResourceKind"][];
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Stream form, on reconnection. Same meaning as `after`. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusChangeList"];
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listWebhooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The webhooks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "wh-ci-pipeline",
+                     *           "url": "https://ci.demo-construction.example/viteia",
+                     *           "kinds": [
+                     *             "experiment"
+                     *           ],
+                     *           "createdAt": "2027-01-20T10:20:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "url": "https://ci.demo-construction.example/viteia",
+                 *       "kinds": [
+                 *         "experiment"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["WebhookRequest"];
+            };
+        };
+        responses: {
+            /** @description The webhook, with its signing secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "wh-ci-pipeline",
+                     *       "url": "https://ci.demo-construction.example/viteia",
+                     *       "kinds": [
+                     *         "experiment"
+                     *       ],
+                     *       "createdAt": "2027-01-20T10:20:00Z",
+                     *       "secret": "whsec_demo_6f1c2e9a4b7d40c8a1e3f5b2d9c7a6e4"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WebhookCreated"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description The URL is not an absolute HTTPS URL. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/webhook-url-invalid",
+                     *       "title": "Webhook URL must use HTTPS",
+                     *       "status": 422
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                webhookId: components["parameters"]["WebhookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    receiveStatusChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" keyed with the webhook secret>`.
+                 *     Reject the delivery if the signature does not match or `t` is more than 5 minutes old.
+                 * @example t=1801645384,v1=5d2c0b7f3e9a41c6b8d0e2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4
+                 */
+                "Viteia-Signature": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "sc-000927",
+                 *       "kind": "experiment",
+                 *       "resourceId": "ex-2027-0402",
+                 *       "status": "failed",
+                 *       "previousStatus": "starting",
+                 *       "occurredAt": "2027-02-04T14:03:04Z",
+                 *       "testbedId": "tb-oulu-5g-xr",
+                 *       "detail": "Step 2 was not confirmed by tb-oulu-5g-xr within 60 s."
+                 *     }
+                 */
+                "application/json": components["schemas"]["StatusChange"];
+            };
+        };
+        responses: {
+            /** @description Received. Any 2xx answer counts as delivered. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

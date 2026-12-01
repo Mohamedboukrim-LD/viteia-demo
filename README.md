@@ -67,6 +67,7 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
 | 4 | telemetry, results | done | done | Digital twin (scene 3), Results (scene 4) | tested |
 | 5 | assets | done | done | Request (scene 2, one line) | tested |
 | 6 | identity | done | done | none | ready for review |
+| 7 | lists, availability, notifications | done | done | none | ready for review |
 
 ## Decisions taken in tranche 1
 
@@ -148,3 +149,37 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
 - The demo has no sign-in scene: `src/api/auth.ts` obtains the token silently
   before the first call and the client sends it on every request. That call is
   not shown in the API panel.
+
+## Decisions taken in tranche 7
+
+- Lists: `GET /bookings`, `GET /experiments` and `GET /assets` return what the
+  caller may see. A `user` sees their organisation's resources, a
+  `testbed-operator` those on their testbeds, a `federation-admin` all of them.
+  The experiments of a booking come from `GET /experiments?booking=`, not from
+  a list inside the booking.
+- Paging uses a cursor, not page numbers: `limit` (default 20, at most 100),
+  then the page's `nextCursor` as `cursor`, until it is `null`. There is no
+  `total`. Bookings are ordered by the start of their window; experiments and
+  assets newest first. Filters work as for the testbeds (AND, arrays
+  comma-separated).
+- Availability: `GET /testbeds/{id}/availability?from=&to=` gives, per
+  capability, the free quantity as consecutive slots, plus planned
+  maintenance; at most 31 days per call. It is information, not a hold: a
+  booking made afterwards can still get a `quantity` violation. Other
+  organisations' bookings lower the counts but are not shown.
+- Asynchronous operations (booking `pending`, experiment `starting`, asset
+  `processing`) end with a `StatusChange`, read from `GET /status-changes`:
+  a stream (`text/event-stream`, resumed with `Last-Event-ID`) or a batch read
+  from `after`, as for the telemetry. Changes are kept 7 days. The name keeps
+  it apart from the events injected into an experiment and the events in
+  telemetry.
+- Webhooks are for services (CI, testbed adapters): `POST /webhooks` with an
+  HTTPS URL and the kinds wanted. Delivery is at least once, deduplicated by
+  `id` and signed with HMAC-SHA256 in `Viteia-Signature`; the secret is shown
+  only when the webhook is created. The payload is in the spec's `webhooks`
+  section (OpenAPI 3.1).
+- A browser `EventSource` cannot send the bearer token, so the portal reads
+  the telemetry and status-change streams with `fetch`.
+- The demo scenes do not use these endpoints. The 202 of
+  `POST /experiments/{id}/start` still returns `running` in the mock, because
+  scene 3 starts its replay on that status.
