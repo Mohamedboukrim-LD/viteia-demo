@@ -11,6 +11,10 @@ export type Experiment = components["schemas"]["Experiment"];
 export type ExperimentRequest = components["schemas"]["ExperimentRequest"];
 export type ExperimentEvent = components["schemas"]["ExperimentEvent"];
 export type EventAck = components["schemas"]["EventAck"];
+export type TelemetryBatch = components["schemas"]["TelemetryBatch"];
+export type TelemetrySample = components["schemas"]["TelemetrySample"];
+export type TelemetryEvent = components["schemas"]["TelemetryEvent"];
+export type ExperimentResults = components["schemas"]["ExperimentResults"];
 
 // Mock: http://localhost:4010 (Prism). Real gateway: set VITE_API_BASE to ".../v1".
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:4010";
@@ -83,4 +87,9 @@ export const api = {
   startExperiment: (id: string) => post<Experiment>(`/experiments/${id}/start`),
   injectEvent: (id: string, event: ExperimentEvent) => post<EventAck>(`/experiments/${id}/events`, event),
   stopExperiment: (id: string) => post<Experiment>(`/experiments/${id}/stop`),
+
+  // Batch form. The stream form (text/event-stream) is not used by the demo.
+  getTelemetry: (id: string, since = 0) =>
+    get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`),
+  getResults: (id: string) => get<ExperimentResults>(`/experiments/${id}/results`),
 };

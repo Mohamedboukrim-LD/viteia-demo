@@ -4,6 +4,7 @@ import { useDirector } from "./director/useDirector";
 import { Catalog } from "./scenes/Catalog";
 import { Request } from "./scenes/Request";
 import { Twin } from "./scenes/Twin";
+import { Results } from "./scenes/Results";
 import { useDemoStore } from "./store/demoStore";
 
 const SCENE_TITLE: Record<string, string> = {
@@ -12,15 +13,6 @@ const SCENE_TITLE: Record<string, string> = {
   "/twin": "Scene 3 · Digital twin",
   "/results": "Scene 4 · Results",
 };
-
-function Placeholder({ name, tranche }: { name: string; tranche: string }) {
-  return (
-    <div className="placeholder">
-      <p>{name}</p>
-      <p>Built in {tranche}.</p>
-    </div>
-  );
-}
 
 export default function App() {
   const { pathname } = useLocation();
@@ -46,7 +38,7 @@ export default function App() {
           <Route path="/catalog" element={<Catalog />} />
           <Route path="/request" element={<Request />} />
           <Route path="/twin" element={<Twin />} />
-          <Route path="/results" element={<Placeholder name="Results" tranche="tranche 4 (results)" />} />
+          <Route path="/results" element={<Results />} />
         </Routes>
       </main>
     </div>

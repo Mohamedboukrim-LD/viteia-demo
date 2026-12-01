@@ -70,5 +70,10 @@ export const steps: Record<string, Step[]> = {
       run: (navigate) => navigate("/results"),
     },
   ],
-  // Tranche 4: "/results"
+  "/results": [
+    {
+      label: "Show the API documentation",
+      run: () => useDemoStore.getState().setShowDocs(true),
+    },
+  ],
 };

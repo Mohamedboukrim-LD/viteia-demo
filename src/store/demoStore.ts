@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { useApiLog } from "../api/log";
-import type { Booking, BookingRequest, Domain, Experiment, Testbed } from "../api/client";
+import type { Booking, BookingRequest, Domain, Experiment, Testbed, TelemetryBatch } from "../api/client";
 
 export type Theme = "default" | "contrast";
 
@@ -31,6 +31,11 @@ type DemoState = {
   setExperiment: (e: Experiment | null) => void;
   twinPhase: TwinPhase;
   setTwinPhase: (phase: TwinPhase) => void;
+  telemetry: TelemetryBatch | null;
+  setTelemetry: (b: TelemetryBatch | null) => void;
+  // Results scene
+  showDocs: boolean;
+  setShowDocs: (v: boolean) => void;
 
   reset: () => void;
 };
@@ -45,6 +50,8 @@ const initial = {
   booking: null as Booking | null,
   experiment: null as Experiment | null,
   twinPhase: "running" as TwinPhase,
+  telemetry: null as TelemetryBatch | null,
+  showDocs: false,
 };
 
 export const useDemoStore = create<DemoState>((set) => ({
@@ -64,6 +71,8 @@ export const useDemoStore = create<DemoState>((set) => ({
   setBooking: (booking) => set({ booking }),
   setExperiment: (experiment) => set({ experiment }),
   setTwinPhase: (twinPhase) => set({ twinPhase }),
+  setTelemetry: (telemetry) => set({ telemetry }),
+  setShowDocs: (showDocs) => set({ showDocs }),
   // Theme survives a reset on purpose: the recording starts in the chosen theme.
   reset: () => {
     useApiLog.getState().clear();

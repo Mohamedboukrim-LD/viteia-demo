@@ -224,6 +224,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/experiments/{experimentId}/telemetry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the telemetry of an experiment
+         * @description Two ways to read it. With `Accept: text/event-stream` the federation
+         *     keeps the connection open and pushes one `sample` event per
+         *     TelemetrySample as the testbeds produce them. With `Accept:
+         *     application/json` it returns the samples recorded since `since`
+         *     (seconds from the start of the experiment), in one batch. The portal
+         *     uses the stream while the experiment runs and the batch to replay it.
+         *     The mock serves the batch only.
+         */
+        get: operations["getTelemetry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/experiments/{experimentId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the results of an experiment
+         * @description Available once the experiment is `stopped` or `completed`. Aggregates
+         *     the telemetry per testbed and overall, lists the events detected and
+         *     says whether the QoS requested in the booking was met.
+         */
+        get: operations["getResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -398,6 +446,72 @@ export interface components {
             experimentId: string;
             /** Format: date-time */
             acceptedAt: string;
+        };
+        /** @description Something a testbed detected, as opposed to an event injected by the user. */
+        TelemetryEvent: {
+            /** @description e.g. `zone-violation`, `zone-cleared`, `robot-stopped`, `anomaly`. */
+            type: string;
+            /** @enum {string} */
+            severity: "info" | "warning" | "alarm";
+            zoneId?: string;
+            /** @description Who or what the event is about, e.g. `worker-3`, `robot-1`. */
+            subject?: string;
+            message: string;
+        };
+        TelemetrySample: {
+            /** @description Seconds since the experiment started. */
+            t: number;
+            testbedId: string;
+            /** @description Metric names depend on the capability; common ones are listed. */
+            metrics: {
+                latencyMs?: number;
+                frameRate?: number;
+                bandwidthMbps?: number;
+                robotPosition?: {
+                    x?: number;
+                    y?: number;
+                    z?: number;
+                };
+                robotSpeedMs?: number;
+            } & {
+                [key: string]: unknown;
+            };
+            events?: components["schemas"]["TelemetryEvent"][];
+        };
+        TelemetryBatch: {
+            experimentId: string;
+            from: number;
+            to: number;
+            samples: components["schemas"]["TelemetrySample"][];
+        };
+        ResultMetrics: {
+            avgLatencyMs: number;
+            p95LatencyMs?: number;
+            availabilityPct: number;
+            avgFrameRate?: number | null;
+            eventsDetected: number;
+            samples: number;
+        };
+        TestbedResult: {
+            testbedId: string;
+            avgLatencyMs: number;
+            availabilityPct: number;
+            eventsDetected: number;
+        };
+        ExperimentResults: {
+            experimentId: string;
+            status: components["schemas"]["ExperimentStatus"];
+            window: components["schemas"]["TimeWindow"];
+            metrics: components["schemas"]["ResultMetrics"];
+            perTestbed: components["schemas"]["TestbedResult"][];
+            events: (components["schemas"]["TelemetryEvent"] & {
+                t: number;
+                testbedId: string;
+            })[];
+            /** @description Whether every testbed stayed within the QoS requested in the booking. */
+            qosMet: boolean;
+            /** @description Downloadable report (format defined later). */
+            reportUrl?: string;
         };
         /** @description Error body, RFC 9457. */
         Problem: {
@@ -827,6 +941,72 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getTelemetry: {
+        parameters: {
+            query?: {
+                /** @description Return samples with `t` greater than this value, in seconds from the start. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                experimentId: components["parameters"]["ExperimentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The samples. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryBatch"];
+                    "text/event-stream": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                experimentId: components["parameters"]["ExperimentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExperimentResults"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            /** @description The experiment is still running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/results-not-ready",
+                     *       "title": "Results are not available while the experiment runs",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }
