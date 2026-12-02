@@ -25,6 +25,25 @@ export type ExperimentList = components["schemas"]["ExperimentList"];
 export type AssetList = components["schemas"]["AssetList"];
 export type StatusChange = components["schemas"]["StatusChange"];
 export type StatusChangeList = components["schemas"]["StatusChangeList"];
+export type Vocabulary = components["schemas"]["Vocabulary"];
+export type Scenario = components["schemas"]["Scenario"];
+export type ExperimentManifest = components["schemas"]["ExperimentManifest"];
+export type AssetAccessList = components["schemas"]["AssetAccessList"];
+export type Organisation = components["schemas"]["Organisation"];
+export type OrganisationRequest = components["schemas"]["OrganisationRequest"];
+export type OrganisationList = components["schemas"]["OrganisationList"];
+export type Member = components["schemas"]["Member"];
+export type MemberInvitation = components["schemas"]["MemberInvitation"];
+export type MemberUpdate = components["schemas"]["MemberUpdate"];
+export type MemberList = components["schemas"]["MemberList"];
+export type ServiceClientRequest = components["schemas"]["ServiceClientRequest"];
+export type ServiceClientCreated = components["schemas"]["ServiceClientCreated"];
+export type ServiceClientList = components["schemas"]["ServiceClientList"];
+export type SandboxApplication = components["schemas"]["SandboxApplication"];
+export type SandboxParticipation = components["schemas"]["SandboxParticipation"];
+export type SandboxParticipationList = components["schemas"]["SandboxParticipationList"];
+export type SandboxDecision = components["schemas"]["SandboxDecision"];
+export type SandboxExit = components["schemas"]["SandboxExit"];
 
 // Mock: http://localhost:4010 (Prism). Real gateway: set VITE_API_BASE to ".../v1".
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:4010";
@@ -74,6 +93,16 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw await readError(res, "POST", path);
+  return (await res.json()) as T;
+}
+
+async function patch<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method: "PATCH",
+    headers: { ...(await authHeaders()), "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw await readError(res, "PATCH", path);
   return (await res.json()) as T;
 }
 
@@ -142,10 +171,38 @@ export const api = {
   listAssets: (query?: QueryOf<"listAssets">) => get<AssetList>(withQuery("/assets", query)),
   getAsset: (id: string) => get<Asset>(`/assets/${id}`),
   listAssetVersions: (id: string) => get<AssetVersionList>(`/assets/${id}/versions`),
+  listAssetAccess: (id: string, query?: QueryOf<"listAssetAccess">) =>
+    get<AssetAccessList>(withQuery(`/assets/${id}/access-log`, query)),
   deleteAsset: (id: string) => del(`/assets/${id}`),
 
   // Batch form. EventSource cannot send the bearer token, so a browser reads
   // the stream form with fetch; the demo does not use it.
   listStatusChanges: (query?: QueryOf<"listStatusChanges">) =>
     get<StatusChangeList>(withQuery("/status-changes", query)),
+
+  getVocabulary: (query?: QueryOf<"getVocabulary">) => get<Vocabulary>(withQuery("/vocabulary", query)),
+
+  listOrganisations: (query?: QueryOf<"listOrganisations">) =>
+    get<OrganisationList>(withQuery("/organisations", query)),
+  createOrganisation: (body: OrganisationRequest) => post<Organisation>("/organisations", body),
+  getOrganisation: (orgId: string) => get<Organisation>(`/organisations/${orgId}`),
+  listMembers: (orgId: string, query?: QueryOf<"listMembers">) =>
+    get<MemberList>(withQuery(`/organisations/${orgId}/members`, query)),
+  inviteMember: (orgId: string, body: MemberInvitation) => post<Member>(`/organisations/${orgId}/members`, body),
+  updateMember: (orgId: string, memberId: string, body: MemberUpdate) =>
+    patch<Member>(`/organisations/${orgId}/members/${memberId}`, body),
+  removeMember: (orgId: string, memberId: string) => del(`/organisations/${orgId}/members/${memberId}`),
+  listServiceClients: (orgId: string) => get<ServiceClientList>(`/organisations/${orgId}/clients`),
+  createServiceClient: (orgId: string, body: ServiceClientRequest) =>
+    post<ServiceClientCreated>(`/organisations/${orgId}/clients`, body),
+  deleteServiceClient: (orgId: string, clientId: string) => del(`/organisations/${orgId}/clients/${clientId}`),
+
+  listSandboxParticipations: (query?: QueryOf<"listSandboxParticipations">) =>
+    get<SandboxParticipationList>(withQuery("/sandbox-participations", query)),
+  applyToSandbox: (body: SandboxApplication) => post<SandboxParticipation>("/sandbox-participations", body),
+  getSandboxParticipation: (id: string) => get<SandboxParticipation>(`/sandbox-participations/${id}`),
+  decideSandboxParticipation: (id: string, body: SandboxDecision) =>
+    post<SandboxParticipation>(`/sandbox-participations/${id}/decision`, body),
+  exitSandboxParticipation: (id: string, body: SandboxExit) =>
+    post<SandboxParticipation>(`/sandbox-participations/${id}/exit`, body),
 };

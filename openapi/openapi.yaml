@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
   title: VITEIA TaaS API
-  version: 0.8.0
+  version: 0.10.0
   summary: Unified API for discovering, booking and running experiments on federated Virtual Worlds testbeds.
   description: |
     Draft specification prepared by Lasting Dynamics as the seed of task T3.3
     (VW TaaS APIs and interoperability requirements, deliverable D3.3).
 
     The API is organised by resource category: testbeds, bookings, experiments,
-    telemetry, results, assets, identity and notifications. Every operation
-    except `POST /auth/token` requires a bearer token issued by the federation.
+    telemetry, results, assets, interoperability, identity, organisations,
+    sandbox and notifications. Every operation except `POST /auth/token`
+    requires a bearer token issued by the federation.
 
     Lists that grow with use (bookings, experiments, assets) are paged: send
     `limit`, then pass the `nextCursor` of each page as `cursor`, with the same
@@ -41,6 +42,12 @@ tags:
       An experiment runs inside a confirmed booking: it is created, started,
       stimulated with events and stopped. Its `steps` describe the multi-testbed
       workflow (which testbed does what, in which order).
+
+      The user's own scenario travels in the request: the 3D content is
+      uploaded first as assets, and the `scenario` object says which asset
+      versions to load, where the zones are, which stimuli to send at which
+      time and which random seed to use. The experiment keeps a manifest of
+      what actually ran, so it can be repeated and its data traced.
   - name: telemetry
     description: |
       Samples produced by the testbeds while an experiment runs: metrics
@@ -54,6 +61,28 @@ tags:
       glTF 2.0 (`.glb` or `.gltf`), so that every engine of every testbed can
       load them. An asset has versions and a visibility that decides which
       testbeds may read it. An experiment references assets by id in its scenario.
+      Assets are how a user brings their own site or scene; the rest of the
+      scenario (zones, planned stimuli, seed) is in the experiment request.
+      The owner can see which testbed read which version, and when each
+      testbed deleted its copy.
+  - name: interoperability
+    description: |
+      The shared terms and conventions that make one experiment mean the same
+      thing on Unity, Unreal Engine, Godot and proprietary engines (T3.3
+      item 7). The API speaks one vocabulary and one set of conventions; each
+      testbed adapter converts from its engine, and the conformance suite
+      checks that it does.
+
+      - Terms: workflow step roles, injected events, detected events and
+        metric names are terms of `GET /vocabulary`, each with a definition
+        and, for metrics, a UCUM unit. A request that uses an unknown term is
+        rejected with 422.
+      - Space: positions are in metres in the scenario frame, which is the
+        glTF 2.0 scene frame of the scenario's site model: right-handed, +Y
+        up, the front of the model facing +Z. Zone footprints are drawn on the
+        ground plane, as `[x, z]`.
+      - Time: instants are RFC 3339 in UTC; `t` in telemetry is seconds since
+        the experiment started.
   - name: identity
     description: |
       Who is calling and what they may do. A person signs in at their own
@@ -61,10 +90,32 @@ tags:
       a federation token. A service (a testbed adapter, an integration) uses
       client credentials. The token carries scopes, one per category:
       `testbeds:read`, `bookings:write`, `experiments:write`, `telemetry:read`,
-      `results:read`, `assets:write`, plus `testbeds:operate` for testbed
-      operators. Token lifetime, refresh and the trusted identity providers are
-      defined by the security framework of T2.4 (SmartAvatar); this category
-      defines the surface the portal and the testbeds use.
+      `results:read`, `assets:write`, `organisations:write`, `sandbox:write`,
+      plus `testbeds:operate` for testbed operators and `sandbox:supervise`
+      for sandbox supervisors. Token lifetime, refresh and the trusted identity
+      providers are defined by the security framework of T2.4 (SmartAvatar);
+      this category defines the surface the portal and the testbeds use.
+  - name: organisations
+    description: |
+      The organisations of the federation and the people and services that
+      act for them. The federation holds no passwords: a person signs in at
+      their organisation's identity provider and is matched to an invitation
+      by e-mail address. A federation admin registers an organisation with
+      its identity provider and invites its first admin; the organisation's
+      admins then invite members, set their roles and create the service
+      clients that use `client_credentials`.
+  - name: sandbox
+    description: |
+      The VITEIA regulatory sandbox (SO5, T3.4). An organisation applies to
+      test a VW solution under regulatory supervision; the supervisors admit
+      or refuse it against the entry criteria; the organisation books and runs
+      experiments inside the participation; the supervisors close it against
+      the exit criteria. Supervisors are members of the sandbox operator, of
+      the regulatory supervisor or of a competent authority, with role
+      `sandbox-supervisor`, and they can read the bookings, experiments and
+      results of the participations. The criteria, the governance and the
+      list of applicable frameworks come from the sandbox methodology (D3.5);
+      the API carries them as data and does not fix them.
   - name: notifications
     description: |
       How a client learns that an asynchronous operation has finished without
@@ -260,10 +311,18 @@ paths:
       description: |
         The bookings the caller may see: a `user` sees those of their
         organisation, a `testbed-operator` those on the testbeds they operate,
-        a `federation-admin` all of them. Filters are combined with AND.
+        a `sandbox-supervisor` those made inside a sandbox participation, a
+        `federation-admin` all of them. Filters are combined with AND.
         Ordered by the start of the window, earliest first; use `from` to
         start at today.
       parameters:
+        - name: sandboxParticipation
+          in: query
+          required: false
+          description: Keep only the bookings made inside this sandbox participation.
+          schema:
+            type: string
+            pattern: '^sp-[a-z0-9-]+$'
         - name: status
           in: query
           required: false
@@ -322,6 +381,8 @@ paths:
         testbed has to confirm by hand the status is `pending`; the change to
         `confirmed` or `rejected` arrives as a status change (notifications).
         Check `GET /testbeds/{testbedId}/availability` first to pick a window.
+        A booking made for a regulatory sandbox test names the participation
+        in `sandboxParticipationId`; its supervisors can then follow it.
       requestBody:
         required: true
         content:
@@ -357,6 +418,20 @@ paths:
                     field: maxLatencyMs
                     requested: 20
                     available: 80
+        '409':
+          description: |
+            The sandbox participation named in `sandboxParticipationId` is not
+            `admitted`, belongs to another organisation, or ends before the
+            window does.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/sandbox-not-admitted
+                title: Sandbox participation is not admitted
+                status: 409
+                detail: sp-2027-0007 is in status applied.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -456,8 +531,11 @@ paths:
       operationId: createExperiment
       summary: Create an experiment inside a confirmed booking
       description: |
-        Validates that the booking is confirmed and that every step references a
-        testbed of that booking. The experiment is created in status `created`;
+        Validates that the booking is confirmed, that every step references a
+        testbed of that booking, that every asset is `ready` and readable by
+        those testbeds, and that step roles and scheduled events are terms of
+        the vocabulary. The experiment is created in status `created`, with a
+        manifest of the asset versions, the seed and the vocabulary version;
         it does not run until `start` is called.
       requestBody:
         required: true
@@ -489,16 +567,24 @@ paths:
                 title: Booking is not confirmed
                 status: 409
         '422':
-          description: A step references a testbed outside the booking.
+          description: A step references a testbed outside the booking, an asset is not ready, or a term is not in the vocabulary.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-              example:
-                type: https://api.viteia.example/problems/step-outside-booking
-                title: Step references a testbed not in the booking
-                status: 422
-                detail: Step 2 references tb-berlin-5g, booking bk-2027-0142 covers tb-sofia-robotics and tb-oulu-5g-xr.
+              examples:
+                stepOutsideBooking:
+                  value:
+                    type: https://api.viteia.example/problems/step-outside-booking
+                    title: Step references a testbed not in the booking
+                    status: 422
+                    detail: Step 2 references tb-berlin-5g, booking bk-2027-0142 covers tb-sofia-robotics and tb-oulu-5g-xr.
+                unknownTerm:
+                  value:
+                    type: https://api.viteia.example/problems/unknown-term
+                    title: Term is not in the vocabulary
+                    status: 422
+                    detail: Step 2 has role xr-stream; the step-role terms include stream-xr.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -569,7 +655,10 @@ paths:
         A stimulus the user sends to the scenario while it runs: an obstacle in
         front of the robot, a network degradation, a sensor failure. The testbed
         named in `testbedId` applies it; without `testbedId` the federation
-        routes it to every testbed in the workflow.
+        routes it to every testbed in the workflow. `type` is an
+        `injected-event` term of the vocabulary and `payload` follows the
+        schema the term gives. Stimuli known in advance go in the scenario's
+        `schedule` instead, so that every run gets them at the same time.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       requestBody:
@@ -604,6 +693,17 @@ paths:
                 type: https://api.viteia.example/problems/not-running
                 title: Experiment is not running
                 status: 409
+        '422':
+          description: The type is not an `injected-event` term, or the payload does not follow its schema.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/unknown-term
+                title: Term is not in the vocabulary
+                status: 422
+                detail: boulder is not an injected-event term; use obstacle.
 
   /experiments/{experimentId}/stop:
     post:
@@ -729,11 +829,13 @@ paths:
       summary: Download the report of an experiment
       description: |
         The results as a document for people: what was tested (experiment,
-        scenario, assets with the version used, purpose and window of the
-        booking), the QoS requested, guaranteed and measured on each testbed,
-        the overall metrics, the timeline of the events detected and whether
-        the QoS was met. Built from the same data as
-        `GET /experiments/{experimentId}/results`, so the figures match.
+        scenario, purpose and window of the booking, and the manifest: asset
+        versions and hashes, seed, engine and adapter versions), the QoS
+        requested, guaranteed and measured on each testbed, the overall
+        metrics, the timeline of the events detected and whether the QoS was
+        met. Simulated metrics and events are marked as such. Built from the
+        same data as `GET /experiments/{experimentId}/results`, so the figures
+        match.
         Tagged PDF (PDF/UA), so screen readers can read it. It needs the
         bearer token like every call: the portal downloads it with `fetch` and
         saves the file, because a plain link cannot send the token.
@@ -929,6 +1031,45 @@ paths:
                   - { version: 1, sizeBytes: 1650000, status: ready, createdAt: '2027-01-19T09:30:00Z' }
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /assets/{assetId}/access-log:
+    get:
+      tags: [assets]
+      operationId: listAssetAccess
+      summary: Who read an asset, and when the copies were deleted
+      description: |
+        Protects the intellectual property in a user's virtual world (T3.3
+        item 9). Each time a testbed fetches a version of the asset, the
+        federation records it here. A testbed may keep its copy only while the
+        booking it fetched the asset for lasts; it deletes the copy when the
+        booking ends and reports it, which appears as `purged`. A copy still
+        not purged an hour after the booking ended is flagged to the federation
+        admins. Only the owning organisation reads this log (anyone else gets
+        404). Entries cannot be changed or deleted, and are kept as long as the
+        security framework of T2.4 requires. Newest first.
+      parameters:
+        - $ref: '#/components/parameters/AssetId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of the access log.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetAccessList'
+              example:
+                assetId: as-tunnel-entrance
+                items:
+                  - { at: '2027-02-03T11:01:05Z', action: purged, version: 3, testbedId: tb-oulu-5g-xr, bookingId: bk-2027-0142, experimentId: ex-2027-0391 }
+                  - { at: '2027-02-03T11:00:40Z', action: purged, version: 3, testbedId: tb-sofia-robotics, bookingId: bk-2027-0142, experimentId: ex-2027-0391 }
+                  - { at: '2027-02-03T09:02:45Z', action: read, version: 3, testbedId: tb-oulu-5g-xr, bookingId: bk-2027-0142, experimentId: ex-2027-0391 }
+                  - { at: '2027-02-03T09:02:40Z', action: read, version: 3, testbedId: tb-sofia-robotics, bookingId: bk-2027-0142, experimentId: ex-2027-0391 }
+                nextCursor: null
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /auth/token:
     post:
@@ -1142,6 +1283,579 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /vocabulary:
+    get:
+      tags: [interoperability]
+      operationId: getVocabulary
+      summary: The shared terms of the federation
+      description: |
+        Every term the API accepts where a free string would otherwise let
+        each engine use its own word: the roles of workflow steps, the events
+        a user injects, the events testbeds detect and the metric names in
+        telemetry. Terms are added, never renamed or given another meaning; a
+        term that should no longer be used is marked `deprecated` and still
+        accepted. `version` changes whenever a term is added or deprecated,
+        and each experiment records the version it ran with. A testbed may
+        send a metric that is not a term yet: it is kept in the telemetry and
+        the CSV but not aggregated in the results, and the conformance suite
+        reports it.
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Keep only the terms of these categories.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/TermCategory'
+          style: form
+          explode: false
+      responses:
+        '200':
+          description: The vocabulary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vocabulary'
+              examples:
+                highwayTwin:
+                  $ref: '#/components/examples/VocabularyHighwayTwin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /organisations:
+    get:
+      tags: [organisations]
+      operationId: listOrganisations
+      summary: List organisations
+      description: |
+        A `federation-admin` sees every organisation; anyone else sees only
+        their own, the one in `GET /auth/me`. Ordered by name.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of organisations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationList'
+              example:
+                items:
+                  - id: org-demo-construction
+                    name: Demo construction company
+                    country: BG
+                    identityProvider: { issuer: 'https://login.demo-construction.example' }
+                    testbedIds: []
+                    createdAt: '2027-01-12T09:00:00Z'
+                nextCursor: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [organisations]
+      operationId: createOrganisation
+      summary: Register an organisation
+      description: |
+        For a `federation-admin`. Registers an organisation with the identity
+        provider its people sign in with, and invites its first
+        `organisation-admin`, who then invites everyone else. The identity
+        provider must be one that the security framework (T2.4) trusts. The
+        testbeds of an operator are linked to its organisation when they join
+        the catalogue, not here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganisationRequest'
+            example:
+              name: Demo construction company
+              country: BG
+              identityProvider: { issuer: 'https://login.demo-construction.example' }
+              firstAdminEmail: it-admin@demo-construction.example
+      responses:
+        '201':
+          description: The organisation. Its first admin has been invited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+              examples:
+                demoConstruction:
+                  $ref: '#/components/examples/OrganisationDemoConstruction'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: The identity provider is not trusted by the federation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/idp-not-trusted
+                title: Identity provider is not trusted
+                status: 422
+                detail: https://login.demo-construction.example is not in the list of trusted providers.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /organisations/{organisationId}:
+    get:
+      tags: [organisations]
+      operationId: getOrganisation
+      summary: Get one organisation
+      description: The caller's own organisation, or any organisation for a `federation-admin`; 404 otherwise.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+      responses:
+        '200':
+          description: The organisation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+              examples:
+                demoConstruction:
+                  $ref: '#/components/examples/OrganisationDemoConstruction'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /organisations/{organisationId}/members:
+    get:
+      tags: [organisations]
+      operationId: listMembers
+      summary: List the members of an organisation
+      description: For the organisation's `organisation-admin` and for a `federation-admin`. Ordered by e-mail address.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - name: status
+          in: query
+          required: false
+          description: Keep only members in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/MemberStatus'
+          style: form
+          explode: false
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of members.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberList'
+              example:
+                items:
+                  - { id: usr-2b91, email: it-admin@demo-construction.example, displayName: IT admin, roles: [organisation-admin], status: active, invitedAt: '2027-01-12T09:00:00Z', lastSignInAt: '2027-02-02T08:10:00Z' }
+                  - { id: usr-c044, email: site-engineer@demo-construction.example, roles: [user], status: invited, invitedAt: '2027-02-02T08:15:00Z', lastSignInAt: null }
+                  - { id: usr-7f3a, email: demo-user@demo-construction.example, displayName: Demo user, roles: [user], status: active, invitedAt: '2027-01-12T09:30:00Z', lastSignInAt: '2027-02-03T09:03:00Z' }
+                nextCursor: null
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [organisations]
+      operationId: inviteMember
+      summary: Invite a person
+      description: |
+        Needs `organisations:write`. Creates the member in status `invited`
+        and sends the invitation by e-mail. The person becomes `active` the
+        first time they sign in at the organisation's identity provider with
+        that address. An `organisation-admin` may give the roles `user` and
+        `organisation-admin`, and `testbed-operator` in an organisation that
+        operates testbeds; `sandbox-supervisor` and `federation-admin` are
+        given by a federation admin only.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberInvitation'
+            example:
+              email: site-engineer@demo-construction.example
+              roles: [user]
+      responses:
+        '201':
+          description: The member, in status `invited`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+              example:
+                id: usr-c044
+                email: site-engineer@demo-construction.example
+                roles: [user]
+                status: invited
+                invitedAt: '2027-02-02T08:15:00Z'
+                lastSignInAt: null
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The address is already a member of the organisation.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/already-member
+                title: Already a member
+                status: 409
+
+  /organisations/{organisationId}/members/{memberId}:
+    patch:
+      tags: [organisations]
+      operationId: updateMember
+      summary: Change the roles or the status of a member
+      description: |
+        Needs `organisations:write`. Send only the fields to change.
+        `suspended` keeps the member but the federation stops accepting their
+        tokens at once; `active` lifts the suspension. The rules on roles are
+        those of the invitation. An organisation always keeps at least one
+        active `organisation-admin`.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - $ref: '#/components/parameters/MemberId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberUpdate'
+            example:
+              roles: [user, organisation-admin]
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Member'
+              example:
+                id: usr-7f3a
+                email: demo-user@demo-construction.example
+                displayName: Demo user
+                roles: [user, organisation-admin]
+                status: active
+                invitedAt: '2027-01-12T09:30:00Z'
+                lastSignInAt: '2027-02-03T09:03:00Z'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/LastOrganisationAdmin'
+    delete:
+      tags: [organisations]
+      operationId: removeMember
+      summary: Remove a member
+      description: |
+        Needs `organisations:write`. The federation stops accepting the
+        member's tokens at once. What the member created (bookings,
+        experiments, assets) stays with the organisation.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '204':
+          description: Removed.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/LastOrganisationAdmin'
+
+  /organisations/{organisationId}/clients:
+    get:
+      tags: [organisations]
+      operationId: listServiceClients
+      summary: List the service clients of an organisation
+      description: |
+        Services that obtain tokens with `client_credentials`: testbed
+        adapters, CI pipelines, integrations. For the organisation's
+        `organisation-admin` and for a `federation-admin`. Secrets are never
+        returned.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+      responses:
+        '200':
+          description: The service clients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceClientList'
+              example:
+                items:
+                  - { clientId: demo-construction-ci, name: CI pipeline, roles: [user], createdAt: '2027-01-20T10:18:00Z', lastUsedAt: '2027-02-03T09:03:04Z' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [organisations]
+      operationId: createServiceClient
+      summary: Create a service client
+      description: |
+        Needs `organisations:write`. The rules on roles are those for members.
+        This answer is the only time the secret is shown; to change it,
+        create a new client and delete the old one.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceClientRequest'
+            example:
+              name: CI pipeline
+              roles: [user]
+      responses:
+        '201':
+          description: The client, with its secret.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceClientCreated'
+              example:
+                clientId: demo-construction-ci
+                name: CI pipeline
+                roles: [user]
+                createdAt: '2027-01-20T10:18:00Z'
+                lastUsedAt: null
+                clientSecret: cs_demo_3e8b1f0c7a9d42e6b5c1d8f0a2e4c6b8
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /organisations/{organisationId}/clients/{clientId}:
+    delete:
+      tags: [organisations]
+      operationId: deleteServiceClient
+      summary: Delete a service client
+      description: Needs `organisations:write`. The federation stops accepting the client's tokens at once.
+      parameters:
+        - $ref: '#/components/parameters/OrganisationId'
+        - $ref: '#/components/parameters/ClientId'
+      responses:
+        '204':
+          description: Deleted.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /sandbox-participations:
+    get:
+      tags: [sandbox]
+      operationId: listSandboxParticipations
+      summary: List sandbox participations
+      description: |
+        An organisation sees its own participations; a `sandbox-supervisor`
+        and a `federation-admin` see all of them. Newest first.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Keep only participations in one of these statuses.
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/SandboxStatus'
+          style: form
+          explode: false
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: One page of participations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxParticipationList'
+              examples:
+                mine:
+                  $ref: '#/components/examples/SandboxParticipationListMine'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [sandbox]
+      operationId: applyToSandbox
+      summary: Apply to test a solution in the regulatory sandbox
+      description: |
+        Needs `sandbox:write`. The participation is created in status
+        `applied`; the supervisors' decision arrives as a status change of
+        kind `sandbox-participation`. Once it is `admitted`, bookings made
+        with its id in `sandboxParticipationId` belong to it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxApplication'
+            example:
+              solution:
+                name: Tunnel inspection robot with red-zone stop
+                description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
+                sector: construction
+                trl: 6
+              frameworks: [ai-act, product-safety]
+              plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
+      responses:
+        '201':
+          description: The participation, in status `applied`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxParticipation'
+              example:
+                id: sp-2027-0007
+                organisationId: org-demo-construction
+                status: applied
+                solution:
+                  name: Tunnel inspection robot with red-zone stop
+                  description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
+                  sector: construction
+                  trl: 6
+                frameworks: [ai-act, product-safety]
+                plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
+                appliedAt: '2027-01-14T10:00:00Z'
+                bookingIds: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /sandbox-participations/{participationId}:
+    get:
+      tags: [sandbox]
+      operationId: getSandboxParticipation
+      summary: Get one sandbox participation
+      description: The application, the supervisors' decision, the bookings made inside it and, once closed, the exit.
+      parameters:
+        - $ref: '#/components/parameters/SandboxParticipationId'
+      responses:
+        '200':
+          description: The participation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxParticipation'
+              examples:
+                admitted:
+                  $ref: '#/components/examples/SandboxParticipationAdmitted'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /sandbox-participations/{participationId}/decision:
+    post:
+      tags: [sandbox]
+      operationId: decideSandboxParticipation
+      summary: Admit or refuse an application
+      description: |
+        For a `sandbox-supervisor`, with `sandbox:supervise`. Records the
+        assessment of each entry criterion and, to admit, the conditions the
+        organisation must respect and the end of the participation. A refusal
+        is final.
+      parameters:
+        - $ref: '#/components/parameters/SandboxParticipationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxDecision'
+            example:
+              decision: admit
+              criteria:
+                - { criterionId: entry-1, met: true, note: SME under the EU definition }
+                - { criterionId: entry-2, met: true, note: Solution is innovative and in scope of the AI Act }
+                - { criterionId: entry-3, met: true, note: Test plan and risk assessment provided }
+              conditions:
+                - No real person in the robot's path; workers are simulated in the twin.
+                - Results shared with the supervisors before any field test.
+              endsAt: '2027-06-30T23:59:59Z'
+      responses:
+        '200':
+          description: The participation, `admitted` or `refused`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxParticipation'
+              examples:
+                admitted:
+                  $ref: '#/components/examples/SandboxParticipationAdmitted'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The participation is not in status `applied`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/invalid-transition
+                title: Participation has already been decided
+                status: 409
+
+  /sandbox-participations/{participationId}/exit:
+    post:
+      tags: [sandbox]
+      operationId: exitSandboxParticipation
+      summary: Close a sandbox participation
+      description: |
+        A supervisor closes it with outcome `completed`, assessed against the
+        exit criteria, or `terminated` when a condition was broken; the
+        organisation itself may close it with `withdrawn`. Bookings of the
+        participation that have not started are cancelled. Refused while one
+        of its experiments is running.
+      parameters:
+        - $ref: '#/components/parameters/SandboxParticipationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SandboxExit'
+            example:
+              outcome: completed
+              criteria:
+                - { criterionId: exit-1, met: true, note: Red-zone stop within 2 s in all 12 runs }
+                - { criterionId: exit-2, met: true, note: Risk assessment updated with the test results }
+              summary: The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test.
+      responses:
+        '200':
+          description: The participation, in status `exited`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SandboxParticipation'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The participation is not `admitted`, or one of its experiments is running.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/invalid-transition
+                title: Participation cannot be closed now
+                status: 409
+                detail: Experiment ex-2027-0391 is running.
+
 webhooks:
   statusChange:
     post:
@@ -1227,6 +1941,38 @@ components:
         type: string
         pattern: '^wh-[a-z0-9-]+$'
         example: wh-ci-pipeline
+    OrganisationId:
+      name: organisationId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^org-[a-z0-9-]+$'
+        example: org-demo-construction
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^usr-[a-z0-9-]+$'
+        example: usr-7f3a
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9-]+$'
+        example: demo-construction-ci
+    SandboxParticipationId:
+      name: participationId
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^sp-[a-z0-9-]+$'
+        example: sp-2027-0007
     Limit:
       name: limit
       in: query
@@ -1266,6 +2012,27 @@ components:
             type: https://api.viteia.example/problems/unauthorized
             title: Authentication required
             status: 401
+    Forbidden:
+      description: The caller is authenticated but its roles or scopes do not allow this.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.viteia.example/problems/forbidden
+            title: Not allowed
+            status: 403
+            detail: Role organisation-admin of this organisation is required.
+    LastOrganisationAdmin:
+      description: The change would leave the organisation without an active `organisation-admin`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://api.viteia.example/problems/last-organisation-admin
+            title: Organisation needs an admin
+            status: 409
 
   headers:
     ContentDisposition:
@@ -1513,6 +2280,10 @@ components:
             $ref: '#/components/schemas/ResourceRequest'
         qos:
           $ref: '#/components/schemas/QoSRequirement'
+        sandboxParticipationId:
+          type: string
+          pattern: '^sp-[a-z0-9-]+$'
+          description: An `admitted` sandbox participation of the caller's organisation, when the booking is a regulatory sandbox test.
 
     BookingStatus:
       type: string
@@ -1542,6 +2313,9 @@ components:
           description: Convenience list of the testbeds involved.
           items:
             type: string
+        sandboxParticipationId:
+          type: string
+          description: The sandbox participation the booking belongs to, if any.
         createdAt:
           type: string
           format: date-time
@@ -1600,25 +2374,214 @@ components:
           type: string
         role:
           type: string
-          description: What this testbed does in the experiment, e.g. `run-twin`, `operate-robot`, `stream-xr`.
+          description: What this testbed does in the experiment, a `step-role` term of the vocabulary, e.g. `run-twin`, `operate-robot`, `stream-xr`.
         description:
           type: string
 
     Scenario:
       type: object
+      description: |
+        The user's own scenario. The 3D content is uploaded beforehand as
+        assets (glTF 2.0); this object says which assets to load, where the
+        zones are, which stimuli to send at which time and which seed to use.
+        It is plain JSON checked against the vocabulary, so every testbed
+        reads the same scenario whatever its engine. There is no scenario file
+        format of its own.
       required: [name]
       properties:
         name:
           type: string
         assetIds:
           type: array
-          description: 3D assets uploaded through the assets category (tranche 5).
+          description: Assets to load, each at its latest `ready` version when the experiment is created unless pinned in `assetVersions`.
           items:
             type: string
+        assetVersions:
+          type: object
+          description: Pins assets of `assetIds` to a version, e.g. to repeat an earlier experiment. Keys are asset ids.
+          additionalProperties:
+            type: integer
+            minimum: 1
+        siteAssetId:
+          type: string
+          description: |
+            The asset whose glTF scene frame is the scenario frame: zones,
+            positions in telemetry and positions in event payloads are in its
+            coordinates. Defaults to the first of `assetIds`.
+        zones:
+          type: array
+          items:
+            $ref: '#/components/schemas/Zone'
+        schedule:
+          type: array
+          description: |
+            Stimuli the federation sends at a set time, without a call to
+            `POST /experiments/{experimentId}/events`. The same schedule gives
+            the same stimuli on every run.
+          items:
+            $ref: '#/components/schemas/ScheduledEvent'
+        seed:
+          type: integer
+          description: |
+            Seed of every random source the testbeds use (simulated people,
+            sensor noise). The federation picks one when it is omitted, and
+            records it in the manifest.
         parameters:
           type: object
-          description: Free-form scenario parameters, interpreted by the testbeds.
+          description: Scenario parameters the vocabulary does not cover yet, interpreted by the testbeds.
           additionalProperties: true
+
+    Zone:
+      type: object
+      description: An area of the site that the testbeds watch. Detected events name it in `zoneId`.
+      required: [id, kind, footprint]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          description: '`restricted`: no person may enter while robots operate; entering raises an alarm. `caution`: entering raises a warning.'
+          enum: [restricted, caution]
+        footprint:
+          type: array
+          description: Corners of the area on the ground plane, in order, as `[x, z]` in metres in the scenario frame.
+          minItems: 3
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+        heightM:
+          type: number
+          minimum: 0
+          description: Height of the area above the ground plane. No limit when omitted.
+
+    ScheduledEvent:
+      allOf:
+        - $ref: '#/components/schemas/ExperimentEvent'
+        - type: object
+          required: [at]
+          properties:
+            at:
+              type: number
+              minimum: 0
+              description: Seconds after the experiment started.
+
+    ExperimentManifest:
+      type: object
+      description: |
+        What exactly ran, so that the experiment can be repeated and its data
+        traced (T3.3 item 9). The vocabulary version, the seed and the asset
+        versions are fixed when the experiment is created; the testbed entries
+        are added when it starts. To repeat the experiment, send its
+        `scenario` with these asset versions in `assetVersions` and this
+        `seed`, and the same `steps`, in a booking on the same testbeds.
+      required: [vocabularyVersion, seed, assets, testbeds]
+      properties:
+        vocabularyVersion:
+          type: string
+        seed:
+          type: integer
+        assets:
+          type: array
+          items:
+            type: object
+            required: [assetId, version, sha256]
+            properties:
+              assetId:
+                type: string
+              version:
+                type: integer
+                minimum: 1
+              sha256:
+                type: string
+                pattern: '^[a-f0-9]{64}$'
+                description: Hash of the file as uploaded.
+        testbeds:
+          type: array
+          description: Empty until the experiment starts.
+          items:
+            type: object
+            required: [testbedId, adapterVersion, simulatedMetrics]
+            properties:
+              testbedId:
+                type: string
+              engine:
+                $ref: '#/components/schemas/Engine'
+              engineVersion:
+                type: string
+              adapterVersion:
+                type: string
+                description: Version of the testbed adapter that implements this API.
+              conformanceRunAt:
+                type: string
+                format: date-time
+                description: Date of the conformance run that was valid when the experiment started.
+              simulatedMetrics:
+                type: array
+                description: |
+                  Metrics this testbed produces by simulation in this
+                  experiment (synthetic data); the others are measured on
+                  hardware. The report marks them.
+                items:
+                  type: string
+
+    TermCategory:
+      type: string
+      description: |
+        `step-role`: what a testbed does in a workflow step. `injected-event`:
+        a stimulus a user sends into a running experiment. `detected-event`:
+        something a testbed detects and reports in telemetry. `metric`: a
+        value in a telemetry sample.
+      enum: [step-role, injected-event, detected-event, metric]
+
+    Term:
+      type: object
+      required: [id, category, label, definition]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z][a-zA-Z0-9-]*$'
+          description: The string used in requests and telemetry, e.g. `stream-xr`, `zone-violation`, `latencyMs`.
+        category:
+          $ref: '#/components/schemas/TermCategory'
+        label:
+          type: string
+        definition:
+          type: string
+        unit:
+          type: string
+          description: Metrics only. UCUM code, e.g. `ms`, `Hz`, `Mbit/s`, `m`, `m/s`, `{count}`.
+        valueType:
+          type: string
+          description: Metrics only. `vector3` is an object with `x`, `y` and `z` in the scenario frame.
+          enum: [number, integer, vector3]
+        payloadSchema:
+          type: object
+          description: Injected events only. JSON Schema of the `payload` the event takes.
+          additionalProperties: true
+        deprecated:
+          type: boolean
+          description: Still accepted, but no longer to be used. Absent means false.
+        sameAs:
+          type: array
+          description: IRIs of the same concept in public ontologies, where one exists.
+          items:
+            type: string
+            format: uri
+
+    Vocabulary:
+      type: object
+      required: [version, terms]
+      properties:
+        version:
+          type: string
+          description: Changes whenever a term is added or deprecated.
+        terms:
+          type: array
+          items:
+            $ref: '#/components/schemas/Term'
 
     ExperimentRequest:
       type: object
@@ -1672,6 +2635,8 @@ components:
         telemetryStream:
           type: [string, 'null']
           description: Path of the telemetry stream while running (tranche 4).
+        manifest:
+          $ref: '#/components/schemas/ExperimentManifest'
 
     ExperimentList:
       type: object
@@ -1691,7 +2656,7 @@ components:
       properties:
         type:
           type: string
-          description: Event type agreed in the scenario, e.g. `obstacle`, `network-degradation`, `sensor-failure`.
+          description: An `injected-event` term of the vocabulary, e.g. `obstacle`, `network-degradation`, `sensor-failure`.
         testbedId:
           type: string
         payload:
@@ -1717,15 +2682,19 @@ components:
       properties:
         type:
           type: string
-          description: e.g. `zone-violation`, `zone-cleared`, `robot-stopped`, `anomaly`.
+          description: A `detected-event` term of the vocabulary, e.g. `zone-violation`, `zone-cleared`, `robot-stopped`, `anomaly`.
         severity:
           type: string
           enum: [info, warning, alarm]
         zoneId:
           type: string
+          description: A zone of the scenario.
         subject:
           type: string
           description: Who or what the event is about, e.g. `worker-3`, `robot-1`.
+        simulated:
+          type: boolean
+          description: The subject exists only in the simulation (synthetic data), e.g. a virtual worker in the digital twin. Absent means false.
         message:
           type: string
 
@@ -1740,7 +2709,11 @@ components:
           type: string
         metrics:
           type: object
-          description: Metric names depend on the capability; common ones are listed.
+          description: |
+            Names are `metric` terms of the vocabulary, which gives their unit;
+            which ones a testbed sends depends on its capabilities. Common ones
+            are listed. Metrics the testbed simulates are listed in the
+            experiment manifest.
           properties:
             latencyMs:
               type: number
@@ -1750,6 +2723,7 @@ components:
               type: number
             robotPosition:
               type: object
+              description: Metres, in the scenario frame.
               properties:
                 x: { type: number }
                 y: { type: number }
@@ -1936,17 +2910,57 @@ components:
           items:
             $ref: '#/components/schemas/AssetVersion'
 
+    AssetAccess:
+      type: object
+      required: [at, action, version, testbedId, bookingId]
+      properties:
+        at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          description: '`read`: the testbed fetched the file. `purged`: the testbed reported that it deleted its copy.'
+          enum: [read, purged]
+        version:
+          type: integer
+          minimum: 1
+        testbedId:
+          type: string
+        bookingId:
+          type: string
+          description: The booking the testbed fetched the asset for.
+        experimentId:
+          type: string
+
+    AssetAccessList:
+      type: object
+      required: [assetId, items, nextCursor]
+      properties:
+        assetId:
+          type: string
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: '#/components/schemas/AssetAccess'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
+
     Scope:
       type: string
-      enum: [testbeds:read, testbeds:operate, bookings:write, experiments:write, telemetry:read, results:read, assets:write]
+      enum: [testbeds:read, testbeds:operate, bookings:write, experiments:write, telemetry:read, results:read, assets:write, organisations:write, sandbox:write, sandbox:supervise]
 
     Role:
       type: string
       description: |
-        `user`: books and runs experiments for an organisation. `testbed-operator`:
-        manages one or more testbeds and sees their bookings. `federation-admin`:
-        manages the catalogue and the conformance of testbeds.
-      enum: [user, testbed-operator, federation-admin]
+        `user`: books and runs experiments for an organisation. `organisation-admin`:
+        manages the members and service clients of their organisation.
+        `testbed-operator`: manages the testbeds of their organisation and sees
+        their bookings. `sandbox-supervisor`: decides on and follows regulatory
+        sandbox participations. `federation-admin`: manages the catalogue, the
+        organisations and the conformance of testbeds.
+      enum: [user, organisation-admin, testbed-operator, sandbox-supervisor, federation-admin]
 
     TokenRequest:
       type: object
@@ -1989,12 +3003,185 @@ components:
       properties:
         id:
           type: string
+          pattern: '^org-[a-z0-9-]+$'
         name:
           type: string
         country:
           type: string
           minLength: 2
           maxLength: 2
+        identityProvider:
+          $ref: '#/components/schemas/IdentityProvider'
+        testbedIds:
+          type: array
+          description: Testbeds the organisation operates. Its members with role `testbed-operator` operate them.
+          items:
+            type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    IdentityProvider:
+      type: object
+      required: [issuer]
+      properties:
+        issuer:
+          type: string
+          format: uri
+          description: OpenID Connect issuer of the provider the organisation's people sign in with.
+
+    OrganisationRequest:
+      type: object
+      required: [name, country, identityProvider, firstAdminEmail]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+        identityProvider:
+          $ref: '#/components/schemas/IdentityProvider'
+        firstAdminEmail:
+          type: string
+          format: email
+          description: Invited with role `organisation-admin`.
+
+    OrganisationList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organisation'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
+
+    MemberStatus:
+      type: string
+      description: '`invited`: has not signed in yet. `active`: may sign in. `suspended`: tokens are refused until set back to `active`.'
+      enum: [invited, active, suspended]
+
+    Member:
+      type: object
+      required: [id, email, roles, status, invitedAt]
+      properties:
+        id:
+          type: string
+          pattern: '^usr-[a-z0-9-]+$'
+          description: Same value as `subject` in `GET /auth/me`.
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/MemberStatus'
+        invitedAt:
+          type: string
+          format: date-time
+        lastSignInAt:
+          type: [string, 'null']
+          format: date-time
+
+    MemberInvitation:
+      type: object
+      required: [email, roles]
+      properties:
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Role'
+
+    MemberUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Role'
+        status:
+          type: string
+          enum: [active, suspended]
+
+    MemberList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
+
+    ServiceClient:
+      type: object
+      required: [clientId, name, roles, createdAt]
+      properties:
+        clientId:
+          type: string
+          description: Sent as `clientId` with the `client_credentials` grant.
+        name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: [string, 'null']
+          format: date-time
+
+    ServiceClientRequest:
+      type: object
+      required: [name, roles]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        roles:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Role'
+
+    ServiceClientCreated:
+      allOf:
+        - $ref: '#/components/schemas/ServiceClient'
+        - type: object
+          required: [clientSecret]
+          properties:
+            clientSecret:
+              type: string
+              description: Sent as `clientSecret` with the `client_credentials` grant. Shown only in this answer.
+
+    ServiceClientList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceClient'
 
     Principal:
       type: object
@@ -2019,7 +3206,7 @@ components:
             $ref: '#/components/schemas/Scope'
         testbedIds:
           type: array
-          description: Testbeds this principal operates (role `testbed-operator`).
+          description: Testbeds this principal operates (role `testbed-operator`), those of its organisation.
           items:
             type: string
         expiresAt:
@@ -2028,13 +3215,14 @@ components:
 
     ResourceKind:
       type: string
-      enum: [booking, experiment, asset]
+      enum: [booking, experiment, asset, sandbox-participation]
 
     StatusChange:
       type: object
       description: |
-        A booking, experiment or asset moved to a new status. Named apart from
-        the events injected into an experiment and the events in telemetry.
+        A booking, experiment, asset or sandbox participation moved to a new
+        status. Named apart from the events injected into an experiment and
+        the events in telemetry.
       required: [id, kind, resourceId, status, previousStatus, occurredAt]
       properties:
         id:
@@ -2045,10 +3233,10 @@ components:
           $ref: '#/components/schemas/ResourceKind'
         resourceId:
           type: string
-          description: Id of the booking (`bk-`), experiment (`ex-`) or asset (`as-`).
+          description: Id of the booking (`bk-`), experiment (`ex-`), asset (`as-`) or sandbox participation (`sp-`).
         status:
           type: string
-          description: New status, a BookingStatus, ExperimentStatus or AssetStatus according to `kind`.
+          description: New status, a BookingStatus, ExperimentStatus, AssetStatus or SandboxStatus according to `kind`.
         previousStatus:
           type: [string, 'null']
           description: '`null` when the resource was just created.'
@@ -2123,6 +3311,166 @@ components:
           items:
             $ref: '#/components/schemas/Webhook'
 
+    SandboxStatus:
+      type: string
+      description: |
+        `applied`: waiting for the supervisors. `admitted`: experiments may be
+        booked inside it. `refused`: not admitted, final. `exited`: closed,
+        final; `exit.outcome` says how.
+      enum: [applied, admitted, refused, exited]
+
+    RegulatoryFramework:
+      type: string
+      description: The frameworks named in T3.4. `sector-specific` is detailed in `plannedTests`.
+      enum: [ai-act, gdpr, product-safety, sector-specific]
+
+    SandboxApplication:
+      type: object
+      required: [solution, frameworks, plannedTests]
+      properties:
+        solution:
+          type: object
+          required: [name, description]
+          properties:
+            name:
+              type: string
+              maxLength: 120
+            description:
+              type: string
+              maxLength: 2000
+            sector:
+              type: string
+              description: Industrial sector, e.g. `construction`, `healthcare`.
+            trl:
+              type: integer
+              minimum: 1
+              maximum: 9
+              description: Technology readiness level at the time of applying.
+        frameworks:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/RegulatoryFramework'
+        plannedTests:
+          type: string
+          maxLength: 4000
+          description: What the organisation wants to test, on which kind of testbed, and the risks it expects.
+
+    CriterionAssessment:
+      type: object
+      required: [criterionId, met]
+      properties:
+        criterionId:
+          type: string
+          description: Id of an entry or exit criterion of the sandbox methodology (D3.5), e.g. `entry-3`.
+        met:
+          type: boolean
+        note:
+          type: string
+
+    SandboxDecision:
+      type: object
+      required: [decision, criteria]
+      properties:
+        decision:
+          type: string
+          enum: [admit, refuse]
+        criteria:
+          type: array
+          minItems: 1
+          description: Assessment of the entry criteria.
+          items:
+            $ref: '#/components/schemas/CriterionAssessment'
+        conditions:
+          type: array
+          description: Conditions the organisation must respect during its tests.
+          items:
+            type: string
+        endsAt:
+          type: string
+          format: date-time
+          description: Required to admit. No booking of the participation may end after it.
+        note:
+          type: string
+
+    SandboxExit:
+      type: object
+      required: [outcome, summary]
+      properties:
+        outcome:
+          type: string
+          description: '`completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation. `terminated`: closed by the supervisors because a condition was broken.'
+          enum: [completed, withdrawn, terminated]
+        criteria:
+          type: array
+          description: Assessment of the exit criteria, for `completed`.
+          items:
+            $ref: '#/components/schemas/CriterionAssessment'
+        summary:
+          type: string
+          maxLength: 4000
+          description: What was learned, kept for the regulatory learnings and policy recommendations of the project.
+
+    SandboxParticipation:
+      allOf:
+        - $ref: '#/components/schemas/SandboxApplication'
+        - type: object
+          required: [id, organisationId, status, appliedAt, bookingIds]
+          properties:
+            id:
+              type: string
+              pattern: '^sp-[a-z0-9-]+$'
+            organisationId:
+              type: string
+            status:
+              $ref: '#/components/schemas/SandboxStatus'
+            appliedAt:
+              type: string
+              format: date-time
+            decision:
+              description: Absent until the supervisors decide.
+              allOf:
+                - $ref: '#/components/schemas/SandboxDecision'
+                - type: object
+                  required: [decidedAt, decidedBy]
+                  properties:
+                    decidedAt:
+                      type: string
+                      format: date-time
+                    decidedBy:
+                      type: string
+                      description: Subject of the supervisor who decided.
+            exit:
+              description: Absent until the participation is closed.
+              allOf:
+                - $ref: '#/components/schemas/SandboxExit'
+                - type: object
+                  required: [exitedAt, exitedBy]
+                  properties:
+                    exitedAt:
+                      type: string
+                      format: date-time
+                    exitedBy:
+                      type: string
+                      description: Subject of the person who closed it.
+            bookingIds:
+              type: array
+              description: Bookings made inside the participation.
+              items:
+                type: string
+
+    SandboxParticipationList:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SandboxParticipation'
+        nextCursor:
+          type: [string, 'null']
+          description: Send as `cursor` for the next page; `null` on the last page.
+
     Problem:
       type: object
       description: Error body, RFC 9457.
@@ -2190,7 +3538,13 @@ components:
         scenario:
           name: highway-site-tunnel-inspection
           assetIds: [as-tunnel-entrance]
-          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
         steps:
           - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
           - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
@@ -2204,7 +3558,13 @@ components:
         scenario:
           name: highway-site-tunnel-inspection
           assetIds: [as-tunnel-entrance]
-          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
         steps:
           - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
           - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
@@ -2212,6 +3572,12 @@ components:
         startedAt: null
         stoppedAt: null
         telemetryStream: null
+        manifest:
+          vocabularyVersion: '2027.1'
+          seed: 20270203
+          assets:
+            - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+          testbeds: []
     ExperimentRunning:
       value:
         id: ex-2027-0391
@@ -2222,7 +3588,13 @@ components:
         scenario:
           name: highway-site-tunnel-inspection
           assetIds: [as-tunnel-entrance]
-          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
         steps:
           - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
           - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
@@ -2230,6 +3602,14 @@ components:
         startedAt: '2027-02-03T09:03:00Z'
         stoppedAt: null
         telemetryStream: /experiments/ex-2027-0391/telemetry
+        manifest:
+          vocabularyVersion: '2027.1'
+          seed: 20270203
+          assets:
+            - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+          testbeds:
+            - { testbedId: tb-sofia-robotics, engine: unity, engineVersion: '6000.0', adapterVersion: 0.4.2, conformanceRunAt: '2027-01-10T09:00:00Z', simulatedMetrics: [workersOnSite] }
+            - { testbedId: tb-oulu-5g-xr, engine: unity, engineVersion: '6000.0', adapterVersion: 0.3.7, conformanceRunAt: '2027-01-08T14:30:00Z', simulatedMetrics: [] }
     ExperimentStopped:
       value:
         id: ex-2027-0391
@@ -2240,7 +3620,13 @@ components:
         scenario:
           name: highway-site-tunnel-inspection
           assetIds: [as-tunnel-entrance]
-          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
         steps:
           - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
           - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
@@ -2248,11 +3634,19 @@ components:
         startedAt: '2027-02-03T09:03:00Z'
         stoppedAt: '2027-02-03T09:48:30Z'
         telemetryStream: null
+        manifest:
+          vocabularyVersion: '2027.1'
+          seed: 20270203
+          assets:
+            - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+          testbeds:
+            - { testbedId: tb-sofia-robotics, engine: unity, engineVersion: '6000.0', adapterVersion: 0.4.2, conformanceRunAt: '2027-01-10T09:00:00Z', simulatedMetrics: [workersOnSite] }
+            - { testbedId: tb-oulu-5g-xr, engine: unity, engineVersion: '6000.0', adapterVersion: 0.3.7, conformanceRunAt: '2027-01-08T14:30:00Z', simulatedMetrics: [] }
     EventObstacle:
       value:
         type: obstacle
         testbedId: tb-sofia-robotics
-        payload: { location: tunnel-north-entrance, size: large }
+        payload: { position: { x: 10.5, y: 0, z: -1 }, size: large }
     TelemetryHighwayTwin:
       value:
         experimentId: ex-2027-0391
@@ -2378,7 +3772,7 @@ components:
             workersOnSite: 6
             sensorsOnline: 12
           events:
-          - {type: zone-violation, severity: alarm, zoneId: red-zone-1, subject: worker-3, message: Worker entered red zone 1 (tunnel
+          - {type: zone-violation, severity: alarm, zoneId: red-zone-1, subject: worker-3, simulated: true, message: Worker entered red zone 1 (tunnel
               entrance)}
         - t: 20
           testbedId: tb-oulu-5g-xr
@@ -2416,7 +3810,7 @@ components:
             workersOnSite: 6
             sensorsOnline: 12
           events:
-          - {type: zone-cleared, severity: info, zoneId: red-zone-1, subject: worker-3, message: 'Red zone 1 clear, robot resumes'}
+          - {type: zone-cleared, severity: info, zoneId: red-zone-1, subject: worker-3, simulated: true, message: 'Red zone 1 clear, robot resumes'}
         - t: 26
           testbedId: tb-oulu-5g-xr
           metrics: {latencyMs: 14, frameRate: 90, bandwidthMbps: 433, headsetsConnected: 2}
@@ -2452,11 +3846,11 @@ components:
         - {testbedId: tb-sofia-robotics, avgLatencyMs: 20.1, availabilityPct: 99.7, eventsDetected: 3}
         - {testbedId: tb-oulu-5g-xr, avgLatencyMs: 13.6, availabilityPct: 99.9, eventsDetected: 0}
         events:
-        - {t: 20, testbedId: tb-sofia-robotics, type: zone-violation, severity: alarm, message: Worker entered red zone 1 (tunnel
+        - {t: 20, testbedId: tb-sofia-robotics, type: zone-violation, severity: alarm, zoneId: red-zone-1, subject: worker-3, simulated: true, message: Worker entered red zone 1 (tunnel
             entrance)}
         - {t: 22, testbedId: tb-sofia-robotics, type: robot-stopped, severity: info, message: 'Robot stopped: safety rule, person
             within 5 m'}
-        - {t: 26, testbedId: tb-sofia-robotics, type: zone-cleared, severity: info, message: 'Red zone 1 clear, robot resumes'}
+        - {t: 26, testbedId: tb-sofia-robotics, type: zone-cleared, severity: info, zoneId: red-zone-1, subject: worker-3, simulated: true, message: 'Red zone 1 clear, robot resumes'}
         qosMet: true
         reportUrl: /experiments/ex-2027-0391/results/report
     AssetTunnelEntrance:
@@ -2541,7 +3935,13 @@ components:
             scenario:
               name: highway-site-tunnel-inspection
               assetIds: [as-tunnel-entrance]
-              parameters: { durationMinutes: 90, inspectionRoute: tunnel-north, alertZones: [red-zone-1, red-zone-2] }
+              siteAssetId: as-tunnel-entrance
+              zones:
+                - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+                - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+              schedule:
+                - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+              parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
             steps:
               - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
               - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
@@ -2549,6 +3949,14 @@ components:
             startedAt: '2027-02-03T09:03:00Z'
             stoppedAt: null
             telemetryStream: /experiments/ex-2027-0391/telemetry
+            manifest:
+              vocabularyVersion: '2027.1'
+              seed: 20270203
+              assets:
+                - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+              testbeds:
+                - { testbedId: tb-sofia-robotics, engine: unity, engineVersion: '6000.0', adapterVersion: 0.4.2, conformanceRunAt: '2027-01-10T09:00:00Z', simulatedMetrics: [workersOnSite] }
+                - { testbedId: tb-oulu-5g-xr, engine: unity, engineVersion: '6000.0', adapterVersion: 0.3.7, conformanceRunAt: '2027-01-08T14:30:00Z', simulatedMetrics: [] }
         nextCursor: null
     AssetListMine:
       value:
@@ -2582,6 +3990,115 @@ components:
           - { id: sc-000812, kind: experiment, resourceId: ex-2027-0391, status: created, previousStatus: null, occurredAt: '2027-02-03T09:02:10Z' }
           - { id: sc-000813, kind: experiment, resourceId: ex-2027-0391, status: starting, previousStatus: created, occurredAt: '2027-02-03T09:03:00Z' }
           - { id: sc-000814, kind: experiment, resourceId: ex-2027-0391, status: running, previousStatus: starting, occurredAt: '2027-02-03T09:03:04Z' }
+    VocabularyHighwayTwin:
+      summary: The terms used by the highway twin experiment
+      value:
+        version: '2027.1'
+        terms:
+          - { id: run-twin, category: step-role, label: Run the digital twin, definition: "Runs the site digital twin and the simulated actors in it, and detects zone events." }
+          - { id: operate-robot, category: step-role, label: Operate a robot, definition: Operates a physical robot and reports its state to the twin. }
+          - { id: stream-xr, category: step-role, label: Stream to XR headsets, definition: Renders the twin and streams it to XR headsets over the booked network. }
+          - id: obstacle
+            category: injected-event
+            label: Obstacle
+            definition: Places an obstacle on the ground at a position of the scenario frame.
+            payloadSchema:
+              type: object
+              required: [position, size]
+              properties:
+                position: { type: object, required: [x, y, z], properties: { x: { type: number }, y: { type: number }, z: { type: number } } }
+                size: { type: string, enum: [small, medium, large] }
+          - id: network-degradation
+            category: injected-event
+            label: Network degradation
+            definition: Adds latency on the testbed's network for a time.
+            payloadSchema:
+              type: object
+              required: [extraLatencyMs, durationS]
+              properties:
+                extraLatencyMs: { type: number, minimum: 0 }
+                durationS: { type: number, minimum: 0 }
+          - id: sensor-failure
+            category: injected-event
+            label: Sensor failure
+            definition: Stops one sensor from reporting for a time.
+            payloadSchema:
+              type: object
+              required: [sensorId, durationS]
+              properties:
+                sensorId: { type: string }
+                durationS: { type: number, minimum: 0 }
+          - { id: zone-violation, category: detected-event, label: Zone violation, definition: A person entered a zone of kind restricted while a robot operates. }
+          - { id: zone-cleared, category: detected-event, label: Zone cleared, definition: The zone of an earlier zone violation is empty again; the alarm ends. }
+          - { id: robot-stopped, category: detected-event, label: Robot stopped, definition: A robot stopped on a safety rule. }
+          - { id: anomaly, category: detected-event, label: Anomaly, definition: A value the testbed flags as abnormal; the message says which. }
+          - { id: latencyMs, category: metric, label: Latency, definition: "End-to-end latency of the testbed's part of the workflow, averaged over the sample.", unit: ms, valueType: number }
+          - { id: frameRate, category: metric, label: Frame rate, definition: "Frames rendered per second, averaged over the sample.", unit: Hz, valueType: number }
+          - { id: bandwidthMbps, category: metric, label: Bandwidth, definition: Throughput used on the booked network., unit: Mbit/s, valueType: number }
+          - { id: robotPosition, category: metric, label: Robot position, definition: Position of the robot's base on the ground., unit: m, valueType: vector3 }
+          - { id: robotSpeedMs, category: metric, label: Robot speed, definition: Ground speed of the robot., unit: m/s, valueType: number }
+          - { id: headsetsConnected, category: metric, label: Headsets connected, definition: XR headsets receiving the stream., unit: '{count}', valueType: integer }
+          - { id: sensorsOnline, category: metric, label: Sensors online, definition: Site sensors reporting., unit: '{count}', valueType: integer }
+          - { id: workersOnSite, category: metric, label: Workers on site, definition: "People on the site, real or simulated.", unit: '{count}', valueType: integer }
+    OrganisationDemoConstruction:
+      value:
+        id: org-demo-construction
+        name: Demo construction company
+        country: BG
+        identityProvider: { issuer: 'https://login.demo-construction.example' }
+        testbedIds: []
+        createdAt: '2027-01-12T09:00:00Z'
+    SandboxParticipationAdmitted:
+      value:
+        id: sp-2027-0007
+        organisationId: org-demo-construction
+        status: admitted
+        solution:
+          name: Tunnel inspection robot with red-zone stop
+          description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
+          sector: construction
+          trl: 6
+        frameworks: [ai-act, product-safety]
+        plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
+        appliedAt: '2027-01-14T10:00:00Z'
+        decision:
+          decision: admit
+          criteria:
+            - { criterionId: entry-1, met: true, note: SME under the EU definition }
+            - { criterionId: entry-2, met: true, note: Solution is innovative and in scope of the AI Act }
+            - { criterionId: entry-3, met: true, note: Test plan and risk assessment provided }
+          conditions:
+            - No real person in the robot's path; workers are simulated in the twin.
+            - Results shared with the supervisors before any field test.
+          endsAt: '2027-06-30T23:59:59Z'
+          decidedAt: '2027-01-28T15:30:00Z'
+          decidedBy: usr-s19d
+        bookingIds: [bk-2027-0156]
+    SandboxParticipationListMine:
+      value:
+        items:
+          - id: sp-2027-0007
+            organisationId: org-demo-construction
+            status: admitted
+            solution:
+              name: Tunnel inspection robot with red-zone stop
+              description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
+              sector: construction
+              trl: 6
+            frameworks: [ai-act, product-safety]
+            plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
+            appliedAt: '2027-01-14T10:00:00Z'
+            decision:
+              decision: admit
+              criteria:
+                - { criterionId: entry-1, met: true }
+                - { criterionId: entry-2, met: true }
+                - { criterionId: entry-3, met: true }
+              endsAt: '2027-06-30T23:59:59Z'
+              decidedAt: '2027-01-28T15:30:00Z'
+              decidedBy: usr-s19d
+            bookingIds: [bk-2027-0156]
+        nextCursor: null
     Catalogue:
       value:
         total: 10
