@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { auth } from "../api/auth";
-import type { Testbed } from "../api/client";
+import { ApiError, errorMessage, type Testbed } from "../api/client";
 import { useApiLog } from "../api/log";
 import { filterTestbeds, useDemoStore } from "./demoStore";
 
@@ -41,40 +40,78 @@ describe("demo store reset", () => {
   });
 });
 
-describe("loadTestbeds", () => {
+describe("sign-in and catalogue", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     useDemoStore.getState().reset();
   });
 
-  const mockCatalogue = () => {
-    auth.set("test-token");
-    return vi.spyOn(globalThis, "fetch").mockImplementation(
-      async () => new Response(JSON.stringify({ items: [tb("a", ["xr"])], total: 1 }), { status: 200 }),
-    );
+  const PRINCIPAL = {
+    subject: "usr-7f3a",
+    kind: "person",
+    displayName: "Demo user",
+    organisation: { id: "org-demo-construction", name: "Demo construction company" },
+    roles: ["user"],
+    scopes: ["testbeds:read"],
+    expiresAt: "2027-02-03T10:03:00Z",
   };
 
-  it("shares one request between callers and logs it once", async () => {
-    const fetchMock = mockCatalogue();
+  // Answers like the mock: a token, the principal, then the catalogue.
+  const mockFederation = (tokenStatus = 200) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/auth/token")
+        return tokenStatus === 200
+          ? new Response(JSON.stringify({ accessToken: "fresh", tokenType: "Bearer", expiresIn: 3600 }), { status: 200 })
+          : new Response(JSON.stringify({ title: "Credentials not accepted", status: tokenStatus }), {
+              status: tokenStatus,
+              statusText: "Unauthorized",
+            });
+      if (path === "/auth/me") return new Response(JSON.stringify(PRINCIPAL), { status: 200 });
+      return new Response(JSON.stringify({ items: [tb("a", ["xr"])], total: 1 }), { status: 200 });
+    });
+
+  const logged = () => useApiLog.getState().calls.map((c) => `${c.method} ${c.path}`);
+
+  it("signs in before the catalogue and logs each call once, in order", async () => {
+    const fetchMock = mockFederation();
     useDemoStore.getState().reset();
-    const { loadTestbeds } = useDemoStore.getState();
-    await Promise.all([loadTestbeds(), loadTestbeds()]);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const { loadTestbeds, signIn } = useDemoStore.getState();
+    // StrictMode, scene 2 and the app shell all ask at once.
+    await Promise.all([loadTestbeds(), loadTestbeds(), signIn()]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(logged()).toEqual(["POST /auth/token", "GET /auth/me", "GET /testbeds"]);
+    expect(useApiLog.getState().calls[0].request).toMatchObject({ grantType: "federated" });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ grantType: "federated" });
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get("Authorization")).toBe("Bearer fresh");
+    expect(useDemoStore.getState().principal?.organisation.name).toBe("Demo construction company");
     expect(useDemoStore.getState().testbeds.map((t) => t.id)).toEqual(["a"]);
-    expect(useApiLog.getState().calls).toMatchObject([
-      { method: "GET", path: "/testbeds", pending: false, response: { status: 200 } },
-    ]);
   });
 
-  it("does not ask again once loaded, and asks again after a reset", async () => {
-    const fetchMock = mockCatalogue();
+  it("does not ask again once loaded, and signs in again after a reset", async () => {
+    const fetchMock = mockFederation();
     useDemoStore.getState().reset();
     await useDemoStore.getState().loadTestbeds();
     await useDemoStore.getState().loadTestbeds();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    useDemoStore.getState().reset();
+    expect(useDemoStore.getState().principal).toBeNull();
+    await useDemoStore.getState().loadTestbeds();
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+    // The log was cleared by the reset: the new take starts with the same calls.
+    expect(logged()).toEqual(["POST /auth/token", "GET /auth/me", "GET /testbeds"]);
+  });
+
+  it("stops before the catalogue when the token is refused", async () => {
+    const fetchMock = mockFederation(401);
+    useDemoStore.getState().reset();
+    const failure = useDemoStore.getState().loadTestbeds();
+    await expect(failure).rejects.toBeInstanceOf(ApiError);
+    expect(errorMessage(await failure.catch((e: unknown) => e))).toBe("401 Unauthorized on POST /auth/token");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    useDemoStore.getState().reset();
-    await useDemoStore.getState().loadTestbeds();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(useApiLog.getState().calls).toHaveLength(1);
+    expect(useApiLog.getState().calls).toMatchObject([
+      { method: "POST", path: "/auth/token", error: "401 Unauthorized on POST /auth/token" },
+    ]);
+    expect(useDemoStore.getState().principal).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { api, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Testbed, type TelemetryBatch } from "../api/client";
+import { auth } from "../api/auth";
+import { api, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 
 export type Theme = "default" | "contrast";
@@ -10,6 +11,10 @@ export type TwinPhase = "running" | "event" | "stopping" | "stopped";
 type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+
+  // Who is signed in, from GET /auth/me after the token exchange.
+  principal: Principal | null;
+  signIn: () => Promise<void>;
 
   testbeds: Testbed[];
   setTestbeds: (items: Testbed[]) => void;
@@ -45,6 +50,7 @@ type DemoState = {
 
 const initial = {
   theme: "default" as Theme,
+  principal: null as Principal | null,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
   requestPhase: "idle" as RequestPhase,
@@ -58,18 +64,35 @@ const initial = {
   showDocs: false,
 };
 
-/* The catalogue request in flight, shared by every caller. StrictMode runs
-   effects twice, and scene 2 can ask while scene 1's request is still out:
-   both get the same request, so GET /testbeds appears once in the API log. */
+/* The sign-in and the catalogue request in flight, each shared by every
+   caller. StrictMode runs effects twice, and scene 2 can ask while scene 1's
+   request is still out: both get the same request, so each call appears once
+   in the API log. */
+let signingIn: Promise<void> | null = null;
 let loadingTestbeds: Promise<void> | null = null;
 
 export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
+  // POST /auth/token (grant `federated`), then GET /auth/me.
+  signIn: () => {
+    if (get().principal) return Promise.resolve();
+    signingIn ??= auth
+      .token()
+      .then(() => tracked({ method: "GET", path: "/auth/me" }, 200, () => api.getPrincipal()))
+      .then((principal) => set({ principal }))
+      .finally(() => {
+        signingIn = null;
+      });
+    return signingIn;
+  },
   setTestbeds: (testbeds) => set({ testbeds }),
+  // After the sign-in, so the API log always starts with the same three calls.
   loadTestbeds: () => {
     if (get().testbeds.length) return Promise.resolve();
-    loadingTestbeds ??= tracked({ method: "GET", path: "/testbeds" }, 200, () => api.listTestbeds())
+    loadingTestbeds ??= get()
+      .signIn()
+      .then(() => tracked({ method: "GET", path: "/testbeds" }, 200, () => api.listTestbeds()))
       .then((list) => set({ testbeds: list.items }))
       .finally(() => {
         loadingTestbeds = null;
@@ -93,7 +116,9 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   setTelemetry: (telemetry) => set({ telemetry }),
   setShowDocs: (showDocs) => set({ showDocs }),
   // Theme survives a reset on purpose: the recording starts in the chosen theme.
+  // The token does not: the next take signs in again, in the API log too.
   reset: () => {
+    auth.set(null);
     useApiLog.getState().clear();
     set((s) => ({ ...initial, theme: s.theme }));
   },

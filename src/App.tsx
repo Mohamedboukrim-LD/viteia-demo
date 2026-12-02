@@ -17,11 +17,20 @@ const SCENE_TITLE: Record<string, string> = {
 export default function App() {
   const { pathname } = useLocation();
   const theme = useDemoStore((s) => s.theme);
+  const principal = useDemoStore((s) => s.principal);
+  const signIn = useDemoStore((s) => s.signIn);
   const director = useDirector();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+
+  // Any scene opened first signs in; the catalogue waits for the same sign-in.
+  // A failure shows in the scene that needed the call.
+  const signedIn = principal !== null;
+  useEffect(() => {
+    if (!signedIn) signIn().catch(() => undefined);
+  }, [signedIn, signIn]);
 
   return (
     <div className="stage">
@@ -34,6 +43,11 @@ export default function App() {
               ? ` — next (space): ${director.next} [${director.position}]`
               : " — no step left (R restarts the demo)")}
         </span>
+        {principal && (
+          <span className="topbar__who">
+            {principal.displayName ?? principal.subject} · {principal.organisation.name}
+          </span>
+        )}
       </header>
       <main className="scene">
         <Routes>

@@ -1,5 +1,8 @@
 import { auth } from "./auth";
+import { readError } from "./errors";
 import type { components, operations } from "./schema";
+
+export { ApiError, errorMessage } from "./errors";
 
 export type Testbed = components["schemas"]["Testbed"];
 export type TestbedList = components["schemas"]["TestbedList"];
@@ -25,35 +28,10 @@ export type ExperimentList = components["schemas"]["ExperimentList"];
 export type AssetList = components["schemas"]["AssetList"];
 export type StatusChange = components["schemas"]["StatusChange"];
 export type StatusChangeList = components["schemas"]["StatusChangeList"];
+export type Principal = components["schemas"]["Principal"];
 
 // Mock: http://localhost:4010 (Prism). Real gateway: set VITE_API_BASE to ".../v1".
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:4010";
-
-export class ApiError extends Error {
-  status: number;
-  problem?: unknown;
-  constructor(status: number, message: string, problem?: unknown) {
-    super(message);
-    this.status = status;
-    this.problem = problem;
-  }
-}
-
-/* The message a scene shows when a call fails. An ApiError means the API
-   answered; anything else (a fetch TypeError) means it could not be reached. */
-export function errorMessage(e: unknown): string {
-  return e instanceof ApiError ? e.message : "The API is not reachable. Start the mock with `npm run mock`.";
-}
-
-async function readError(res: Response, method: string, path: string): Promise<ApiError> {
-  let problem: unknown;
-  try {
-    problem = await res.json();
-  } catch {
-    problem = undefined;
-  }
-  return new ApiError(res.status, `${res.status} ${res.statusText} on ${method} ${path}`, problem);
-}
 
 async function authHeaders(): Promise<Record<string, string>> {
   return { Accept: "application/json", Authorization: `Bearer ${await auth.token()}` };
@@ -109,6 +87,9 @@ function withQuery(path: string, query: Record<string, string | number | string[
 }
 
 export const api = {
+  // Who is behind the token. POST /auth/token is in auth.ts: it is the one call without a bearer.
+  getPrincipal: () => get<Principal>("/auth/me"),
+
   // The mock ignores query params and returns the whole catalogue; the client filters.
   listTestbeds: (query?: QueryOf<"listTestbeds">) => get<TestbedList>(withQuery("/testbeds", query)),
   getTestbed: (id: string) => get<Testbed>(`/testbeds/${id}`),
