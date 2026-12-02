@@ -30,8 +30,13 @@ Run both before sending a tranche for review.
 
 Every scene is a route. The space bar runs the next step of the current scene
 (steps are listed in `src/director/steps.ts`); the last step moves to the next
-scene. `R` resets the demo and goes back to scene 1. In dev mode the top bar
-shows the next step. Captions are added in editing, not in the app.
+scene. `R` resets the demo and goes back to scene 1. `D` shows or hides the
+next step in the top bar; it starts hidden in every build, so a recording
+only shows it if asked. Captions are added in editing, not in the app.
+
+Three.js (scene 3) and Swagger UI (scene 4) are split out of the main bundle.
+Scene 2 preloads the 3D scene and scene 4 preloads the documentation when it
+opens, so neither shows a loading state on camera.
 
 ## Structure
 
@@ -46,6 +51,7 @@ src/telemetry/useReplay.ts replays a telemetry batch in real time
 src/data/proposal.ts      scripted content of scenes 2 and 3 (no LLM)
 src/scenes/               one component per scene (route)
 src/components/           map, filters, list, assistant chat, API panel, 3D scene, telemetry panel, API docs
+src/components/lazy.ts    split-out 3D scene and API docs, preloaded one scene ahead
 src/styles/tokens.css     temporary design tokens, to be replaced by the final design
 ```
 
@@ -103,7 +109,8 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   degradation). Alarms detected by the testbeds come back on the telemetry
   stream (tranche 4), not through this endpoint.
 - Every call the portal makes goes through `tracked()` in `src/api/log.ts`, so
-  the API panel shows the full history of the session.
+  the API panel shows the full history of the session, starting with the
+  `GET /testbeds` of scene 1: before the booking, scene 2's panel shows it.
 
 ## Decisions taken in tranche 4
 
@@ -118,8 +125,8 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   the QoS requested in the booking was met.
 - The 3D scene is built from primitives; each part is a component so a GLB
   model can replace it with drei's `useGLTF`. Models are a separate decision.
-- The documentation page is Swagger UI reading `openapi.yaml` itself, loaded
-  only when the last step of scene 4 is reached.
+- The documentation page is Swagger UI reading `openapi.yaml` itself, in a
+  separate chunk downloaded when scene 4 opens and shown at its last step.
 
 ## Decisions taken in tranche 5
 

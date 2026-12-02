@@ -1,16 +1,29 @@
-import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from "react";
+import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
+import { twinSceneModule } from "../components/lazy";
 import { TelemetryPanel } from "../components/TelemetryPanel";
-import { TwinScene } from "../components/TwinScene";
+import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { OBSTACLE_EVENT } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useReplay } from "../telemetry/useReplay";
 import "./Twin.css";
 
-const unreachable = (e: unknown) =>
-  e instanceof ApiError ? e.message : "The API is not reachable. Start the mock with `npm run mock`.";
+type TwinSceneProps = ComponentProps<typeof TwinSceneView>;
+
+// Three.js is most of the bundle: it is split out and preloaded by scene 2.
+function TwinScene(props: TwinSceneProps) {
+  const View = twinSceneModule.loaded()?.TwinScene;
+  return View ? <View {...props} /> : <TwinSceneLoading {...props} />;
+}
+
+// Only if this scene opens before the preload has finished. A component of
+// its own, so the one that suspends on use() also calls it when it resumes.
+function TwinSceneLoading(props: TwinSceneProps) {
+  const { TwinScene: View } = use(twinSceneModule.preload());
+  return <View {...props} />;
+}
 
 export function Twin() {
   const experiment = useDemoStore((s) => s.experiment);
@@ -38,7 +51,7 @@ export function Twin() {
       api.getTelemetry(experiment.id),
     )
       .then((batch) => setTelemetry(batch))
-      .catch((e: unknown) => setError(unreachable(e)));
+      .catch((e: unknown) => setError(errorMessage(e)));
   }, [experiment, telemetry, setTelemetry]);
 
   // Phase "event": POST /experiments/{id}/events with the scripted stimulus.
@@ -56,7 +69,7 @@ export function Twin() {
         ]);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(unreachable(e));
+        if (!cancelled) setError(errorMessage(e));
       })
       .finally(() => {
         if (!cancelled) setPhase("running");
@@ -82,7 +95,7 @@ export function Twin() {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(unreachable(e));
+        setError(errorMessage(e));
         setPhase("running");
       });
     return () => {
@@ -114,12 +127,14 @@ export function Twin() {
           <span className={`twin__status twin__status--${experiment.status}`}>{experiment.status}</span>
         </header>
 
-        <TwinScene
-          robotTarget={sofia?.robotPosition ?? null}
-          robotSpeed={running ? (sofia?.robotSpeedMs ?? 0) : 0}
-          alarm={replay.alarm !== null}
-          obstacle={injected.length > 0}
-        />
+        <Suspense fallback={<div className="twin__loading">Loading the digital twin…</div>}>
+          <TwinScene
+            robotTarget={sofia?.robotPosition ?? null}
+            robotSpeed={running ? (sofia?.robotSpeedMs ?? 0) : 0}
+            alarm={replay.alarm !== null}
+            obstacle={injected.length > 0}
+          />
+        </Suspense>
 
         <div className="twin__controls">
           <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!running || phase !== "running"}>

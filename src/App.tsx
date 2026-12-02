@@ -29,7 +29,10 @@ export default function App() {
         <span className="topbar__brand">VITEIA</span>
         <span className="topbar__scene">
           {SCENE_TITLE[pathname] ?? ""}
-          {import.meta.env.DEV && director.next && ` — next (space): ${director.next} [${director.position}]`}
+          {director.hint &&
+            (director.next
+              ? ` — next (space): ${director.next} [${director.position}]`
+              : " — no step left (R restarts the demo)")}
         </span>
       </header>
       <main className="scene">
