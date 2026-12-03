@@ -43,7 +43,15 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
   scenario: {
     name: "highway-site-tunnel-inspection",
     assetIds,
-    parameters: { durationMinutes: 90, inspectionRoute: "tunnel-north", alertZones: ["red-zone-1", "red-zone-2"] },
+    // Zones in the scenario frame (the site model's glTF frame, metres, Y up), as drawn in TwinScene.
+    zones: [
+      { id: "red-zone-1", kind: "restricted", footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 },
+      { id: "red-zone-2", kind: "restricted", footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 },
+    ],
+    schedule: [
+      { at: 1200, type: "network-degradation", testbedId: "tb-oulu-5g-xr", payload: { extraLatencyMs: 30, durationS: 60 } },
+    ],
+    parameters: { durationMinutes: 90, inspectionRoute: "tunnel-north" },
   },
   steps: [
     { order: 1, testbedId: "tb-sofia-robotics", role: "run-twin", description: "Run the site digital twin and the robot" },
@@ -54,5 +62,6 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
 export const OBSTACLE_EVENT: ExperimentEvent = {
   type: "obstacle",
   testbedId: "tb-sofia-robotics",
-  payload: { location: "tunnel-north-entrance", size: "large" },
+  // Where TwinScene drops the boulder, in the scenario frame.
+  payload: { position: { x: 10.5, y: 0, z: -1 }, size: "large" },
 };

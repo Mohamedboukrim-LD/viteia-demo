@@ -185,3 +185,86 @@ describe("api downloads", () => {
     await expect(api.downloadReport("ex-1")).rejects.toMatchObject({ status: 409 });
   });
 });
+
+describe("api vocabulary, organisations and sandbox", () => {
+  const call = (fetchMock: ReturnType<typeof vi.spyOn>, i = 0) => {
+    const [url, init] = fetchMock.mock.calls[i] as [string, RequestInit | undefined];
+    return { url: new URL(String(url)), method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined };
+  };
+
+  it("reads the vocabulary of some categories", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { version: "2027.1", terms: [] }),
+    );
+    await api.getVocabulary({ category: ["metric", "step-role"] });
+    const { url, method } = call(fetchMock);
+    expect(method).toBe("GET");
+    expect(url.pathname).toBe("/vocabulary");
+    expect(url.searchParams.get("category")).toBe("metric,step-role");
+  });
+
+  it("pages through the access log of an asset", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { assetId: "as-1", items: [], nextCursor: null }),
+    );
+    await api.listAssetAccess("as-1", { cursor: "c2", limit: 50 });
+    const { url } = call(fetchMock);
+    expect(url.pathname).toBe("/assets/as-1/access-log");
+    expect(url.searchParams.get("cursor")).toBe("c2");
+    expect(url.searchParams.get("limit")).toBe("50");
+  });
+
+  it("invites, updates and removes a member", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) =>
+      init?.method === "DELETE" ? new Response(null, { status: 204 }) : jsonResponse(200, { id: "usr-1" }),
+    );
+    await api.inviteMember("org-1", { email: "a@b.example", roles: ["user"] });
+    await api.updateMember("org-1", "usr-1", { status: "suspended" });
+    await api.removeMember("org-1", "usr-1");
+    expect(call(fetchMock, 0)).toMatchObject({ method: "POST", body: { email: "a@b.example", roles: ["user"] } });
+    expect(call(fetchMock, 0).url.pathname).toBe("/organisations/org-1/members");
+    const update = call(fetchMock, 1);
+    expect(update.method).toBe("PATCH");
+    expect(update.url.pathname).toBe("/organisations/org-1/members/usr-1");
+    // Only the fields to change are sent.
+    expect(update.body).toEqual({ status: "suspended" });
+    const updateHeaders = fetchMock.mock.calls[1][1]?.headers as Record<string, string> | undefined;
+    expect(updateHeaders?.["Content-Type"]).toBe("application/json");
+    expect(call(fetchMock, 2)).toMatchObject({ method: "DELETE" });
+    expect(call(fetchMock, 2).url.pathname).toBe("/organisations/org-1/members/usr-1");
+  });
+
+  it("returns the client secret once, on creation", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(201, { clientId: "ci", name: "CI", roles: ["user"], createdAt: "2027-01-20T10:18:00Z", clientSecret: "s" }),
+    );
+    const created = await api.createServiceClient("org-1", { name: "CI", roles: ["user"] });
+    expect(created.clientSecret).toBe("s");
+  });
+
+  it("follows a sandbox participation from application to exit", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { id: "sp-1", status: "applied" }),
+    );
+    await api.applyToSandbox({ solution: { name: "s", description: "d" }, frameworks: ["ai-act"], plannedTests: "t" });
+    await api.decideSandboxParticipation("sp-1", {
+      decision: "admit",
+      criteria: [{ criterionId: "entry-1", met: true }],
+      endsAt: "2027-06-30T23:59:59Z",
+    });
+    await api.exitSandboxParticipation("sp-1", { outcome: "withdrawn", summary: "Stopped the project" });
+    await api.listSandboxParticipations({ status: ["admitted"] });
+    expect(call(fetchMock, 0)).toMatchObject({ method: "POST", url: expect.objectContaining({ pathname: "/sandbox-participations" }) });
+    expect(call(fetchMock, 1).url.pathname).toBe("/sandbox-participations/sp-1/decision");
+    expect(call(fetchMock, 1).body.decision).toBe("admit");
+    expect(call(fetchMock, 2).url.pathname).toBe("/sandbox-participations/sp-1/exit");
+    expect(call(fetchMock, 3).url.search).toBe("?status=admitted");
+  });
+
+  it("throws an ApiError with the problem when the caller lacks the role", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(403, { title: "Not allowed", status: 403 }),
+    );
+    await expect(api.listMembers("org-1")).rejects.toMatchObject({ status: 403, problem: { title: "Not allowed" } });
+  });
+});
