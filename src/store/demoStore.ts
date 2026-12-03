@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { useApiLog } from "../api/log";
-import type { Asset, Booking, BookingRequest, Domain, Experiment, Testbed, TelemetryBatch } from "../api/client";
+import { api, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Testbed, type TelemetryBatch } from "../api/client";
+import { tracked, useApiLog } from "../api/log";
 
 export type Theme = "default" | "contrast";
 
@@ -13,6 +13,7 @@ type DemoState = {
 
   testbeds: Testbed[];
   setTestbeds: (items: Testbed[]) => void;
+  loadTestbeds: () => Promise<void>;
   activeDomains: Domain[];
   toggleDomain: (domain: Domain) => void;
   setDomains: (domains: Domain[]) => void;
@@ -57,10 +58,24 @@ const initial = {
   showDocs: false,
 };
 
-export const useDemoStore = create<DemoState>((set) => ({
+/* The catalogue request in flight, shared by every caller. StrictMode runs
+   effects twice, and scene 2 can ask while scene 1's request is still out:
+   both get the same request, so GET /testbeds appears once in the API log. */
+let loadingTestbeds: Promise<void> | null = null;
+
+export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
   setTestbeds: (testbeds) => set({ testbeds }),
+  loadTestbeds: () => {
+    if (get().testbeds.length) return Promise.resolve();
+    loadingTestbeds ??= tracked({ method: "GET", path: "/testbeds" }, 200, () => api.listTestbeds())
+      .then((list) => set({ testbeds: list.items }))
+      .finally(() => {
+        loadingTestbeds = null;
+      });
+    return loadingTestbeds;
+  },
   toggleDomain: (domain) =>
     set((s) => ({
       activeDomains: s.activeDomains.includes(domain)

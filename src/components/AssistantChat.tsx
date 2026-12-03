@@ -20,18 +20,21 @@ type Props = {
 /* Types a text one character at a time, so the recording shows the
    conversation happening. Resolves `done` when the whole text is shown. */
 function useTyped(text: string, speedMs = 18) {
-  const [shown, setShown] = useState("");
+  // The count belongs to a text, so a new text starts from zero without
+  // resetting state in the effect.
+  const [typed, setTyped] = useState({ text, count: 0 });
+  const count = typed.text === text ? typed.count : 0;
   useEffect(() => {
-    setShown("");
     if (!text) return;
     let i = 0;
     const id = window.setInterval(() => {
       i += 1;
-      setShown(text.slice(0, i));
+      setTyped({ text, count: i });
       if (i >= text.length) window.clearInterval(id);
     }, speedMs);
     return () => window.clearInterval(id);
   }, [text, speedMs]);
+  const shown = text.slice(0, count);
   return { shown, done: text.length > 0 && shown.length === text.length };
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "./auth";
-import { api, ApiError } from "./client";
+import { api, ApiError, errorMessage } from "./client";
 import { EXPERIMENT_REQUEST, PROPOSAL } from "../data/proposal";
 
 const jsonResponse = (status: number, body: unknown) =>
@@ -28,7 +28,7 @@ describe("authentication", () => {
     await api.listTestbeds();
     const paths = fetchMock.mock.calls.map(([u]) => String(u));
     expect(paths.filter((p) => p.endsWith("/auth/token"))).toHaveLength(1);
-    expect((fetchMock.mock.calls[2][1]?.headers as Record<string, string>).Authorization).toBe("Bearer fresh");
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get("Authorization")).toBe("Bearer fresh");
   });
 });
 
@@ -57,6 +57,18 @@ describe("api.createBooking", () => {
       expect(e).toBeInstanceOf(ApiError);
       expect((e as ApiError).problem).toMatchObject({ status: 422 });
     }
+  });
+});
+
+describe("errorMessage", () => {
+  it("shows the status line when the API answered", () => {
+    expect(errorMessage(new ApiError(422, "422 Unprocessable Entity on POST /bookings"))).toBe(
+      "422 Unprocessable Entity on POST /bookings",
+    );
+  });
+
+  it("points at the mock when the API could not be reached", () => {
+    expect(errorMessage(new TypeError("Failed to fetch"))).toMatch(/not reachable.*npm run mock/);
   });
 });
 
@@ -102,7 +114,7 @@ describe("api.uploadAsset", () => {
     expect(form.get("name")).toBe("scene");
     expect(form.get("visibility")).toBe("booking");
     // The browser must set the multipart boundary itself.
-    expect((init?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    expect(new Headers(init?.headers).has("Content-Type")).toBe(false);
   });
 });
 

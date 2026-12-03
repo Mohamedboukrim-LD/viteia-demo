@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { errorMessage } from "../api/client";
 import { TestbedFilters } from "../components/TestbedFilters";
 import { TestbedList } from "../components/TestbedList";
 import { TestbedMap } from "../components/TestbedMap";
@@ -7,7 +7,7 @@ import { filterTestbeds, useDemoStore } from "../store/demoStore";
 import "./Catalog.css";
 
 export function Catalog() {
-  const setTestbeds = useDemoStore((s) => s.setTestbeds);
+  const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const testbeds = useDemoStore((s) => s.testbeds);
   const activeDomains = useDemoStore((s) => s.activeDomains);
   const visible = useMemo(() => filterTestbeds(testbeds, activeDomains), [testbeds, activeDomains]);
@@ -15,25 +15,13 @@ export function Catalog() {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // GET /testbeds, logged so scene 2's API panel shows it before the booking.
+  // Runs again after a reset (R), which empties the catalogue.
+  const loaded = total > 0;
   useEffect(() => {
-    let cancelled = false;
-    api
-      .listTestbeds()
-      .then((list) => {
-        if (!cancelled) setTestbeds(list.items);
-      })
-      .catch((e: unknown) => {
-        if (cancelled) return;
-        setError(
-          e instanceof ApiError
-            ? e.message
-            : "The API is not reachable. Start the mock with `npm run mock`.",
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [setTestbeds]);
+    if (loaded) return;
+    loadTestbeds().catch((e: unknown) => setError(errorMessage(e)));
+  }, [loaded, loadTestbeds]);
 
   return (
     <div className="catalog">

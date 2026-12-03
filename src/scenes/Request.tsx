@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError } from "../api/client";
+import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
+import { twinSceneModule } from "../components/lazy";
 import { ASSISTANT_REPLY, EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import "./Request.css";
-
-const unreachable = (e: unknown) =>
-  e instanceof ApiError ? e.message : "The API is not reachable. Start the mock with `npm run mock`.";
 
 export function Request() {
   const phase = useDemoStore((s) => s.requestPhase);
@@ -22,15 +20,21 @@ export function Request() {
   const setAsset = useDemoStore((s) => s.setAsset);
   const experiment = useDemoStore((s) => s.experiment);
   const setExperiment = useDemoStore((s) => s.setExperiment);
-  const testbeds = useDemoStore((s) => s.testbeds);
-  const setTestbeds = useDemoStore((s) => s.setTestbeds);
+  const catalogueLoaded = useDemoStore((s) => s.testbeds.length > 0);
+  const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const [error, setError] = useState<string | null>(null);
 
   // Scene opened directly (not from scene 1): load the catalogue for names.
+  // Logged like every call, so the API panel shows it before the booking.
   useEffect(() => {
-    if (testbeds.length) return;
-    api.listTestbeds().then((l) => setTestbeds(l.items)).catch(() => undefined);
-  }, [testbeds.length, setTestbeds]);
+    if (!catalogueLoaded) loadTestbeds().catch(() => undefined);
+  }, [catalogueLoaded, loadTestbeds]);
+
+  // The 3D scene of scene 3 downloads while this scene plays. A failure here
+  // is ignored: scene 3 asks again and shows its own fallback.
+  useEffect(() => {
+    twinSceneModule.preload().catch(() => undefined);
+  }, []);
 
   // Phase "proposed": the scripted assistant answer becomes the booking request.
   useEffect(() => {
@@ -49,7 +53,7 @@ export function Request() {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(unreachable(e));
+        setError(errorMessage(e));
         setPhase("proposed");
       });
     return () => {
@@ -73,7 +77,7 @@ export function Request() {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(unreachable(e));
+        setError(errorMessage(e));
         setPhase("booked");
       });
     return () => {
@@ -99,7 +103,7 @@ export function Request() {
       })
       .catch((e: unknown) => {
         if (cancelled) return;
-        setError(unreachable(e));
+        setError(errorMessage(e));
         setPhase("booked");
       });
     return () => {

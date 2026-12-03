@@ -1,15 +1,24 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { api, ApiError, type ExperimentResults } from "../api/client";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { api, errorMessage, type ExperimentResults } from "../api/client";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
+import { apiDocsModule } from "../components/lazy";
 import { useDemoStore } from "../store/demoStore";
 import "./Results.css";
 
-// Swagger UI is heavy; it loads only when the documentation step is reached.
-const ApiDocs = lazy(() => import("../components/ApiDocs"));
+// Swagger UI is heavy: it is split out of the main bundle, downloaded when
+// this scene opens and shown at the documentation step.
+function ApiDocs() {
+  const Docs = apiDocsModule.loaded()?.default;
+  return Docs ? <Docs /> : <ApiDocsLoading />;
+}
 
-const unreachable = (e: unknown) =>
-  e instanceof ApiError ? e.message : "The API is not reachable. Start the mock with `npm run mock`.";
+// Only if the step comes before the download has finished. A component of
+// its own, so the one that suspends on use() also calls it when it resumes.
+function ApiDocsLoading() {
+  const { default: Docs } = use(apiDocsModule.preload());
+  return <Docs />;
+}
 
 function Big({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
   return (
@@ -43,8 +52,14 @@ export function Results() {
       api.getResults(experiment.id),
     )
       .then((r) => setResults(r))
-      .catch((e: unknown) => setError(unreachable(e)));
+      .catch((e: unknown) => setError(errorMessage(e)));
   }, [experiment, results]);
+
+  // Preload the documentation, so its step shows it without a loading state.
+  // A failure here is ignored: the step asks again and shows its fallback.
+  useEffect(() => {
+    apiDocsModule.preload().catch(() => undefined);
+  }, []);
 
   if (!experiment) {
     return (

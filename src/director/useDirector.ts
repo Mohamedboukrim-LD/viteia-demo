@@ -3,45 +3,57 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useDemoStore } from "../store/demoStore";
 import { SCENE_ORDER, steps } from "./steps";
 
+/* How far the current scene has gone. The index belongs to a path, so a new
+   scene starts from its first step without resetting state in an effect. */
+type Progress = { pathname: string; index: number };
+
 export function useDirector() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [index, setIndex] = useState(0);
-  const indexRef = useRef(0);
-
-  // A new scene starts from its first step.
-  useEffect(() => {
-    indexRef.current = 0;
-    setIndex(0);
-  }, [pathname]);
+  const [progress, setProgress] = useState<Progress>({ pathname, index: 0 });
+  // The key handler reads the ref, so two quick presses never run one step twice.
+  const progressRef = useRef(progress);
+  const [hint, setHint] = useState(false);
 
   useEffect(() => {
+    const advance = (next: Progress) => {
+      progressRef.current = next;
+      setProgress(next);
+    };
+
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing = target && ["INPUT", "TEXTAREA"].includes(target.tagName);
-      if (typing) return;
+      // Browser shortcuts (Ctrl+R, Ctrl+D) keep their meaning.
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === " ") {
         e.preventDefault();
-        const sceneSteps = steps[pathname] ?? [];
-        const step = sceneSteps[indexRef.current];
+        const current = progressRef.current;
+        const index = current.pathname === pathname ? current.index : 0;
+        const step = steps[pathname]?.[index];
         if (!step) return;
         step.run(navigate);
-        indexRef.current += 1;
-        setIndex(indexRef.current);
+        advance({ pathname, index: index + 1 });
       }
 
       if (e.key === "r" || e.key === "R") {
         useDemoStore.getState().reset();
+        advance({ pathname: SCENE_ORDER[0], index: 0 });
         navigate(SCENE_ORDER[0]);
       }
+
+      if (e.key === "d" || e.key === "D") setHint((on) => !on);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pathname, navigate]);
 
   const sceneSteps = steps[pathname] ?? [];
+  const index = progress.pathname === pathname ? progress.index : 0;
   return {
+    // Off by default so a recording never shows it; D toggles it in any build.
+    hint,
     next: sceneSteps[index]?.label ?? null,
     position: `${Math.min(index, sceneSteps.length)}/${sceneSteps.length}`,
   };

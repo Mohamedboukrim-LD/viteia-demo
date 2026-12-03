@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { auth } from "../api/auth";
 import type { Testbed } from "../api/client";
+import { useApiLog } from "../api/log";
 import { filterTestbeds, useDemoStore } from "./demoStore";
 
 const tb = (id: string, domains: Testbed["domains"]): Testbed => ({
@@ -36,5 +38,43 @@ describe("demo store reset", () => {
     expect(after.theme).toBe("contrast");
     expect(after.requestPhase).toBe("idle");
     expect(after.booking).toBeNull();
+  });
+});
+
+describe("loadTestbeds", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useDemoStore.getState().reset();
+  });
+
+  const mockCatalogue = () => {
+    auth.set("test-token");
+    return vi.spyOn(globalThis, "fetch").mockImplementation(
+      async () => new Response(JSON.stringify({ items: [tb("a", ["xr"])], total: 1 }), { status: 200 }),
+    );
+  };
+
+  it("shares one request between callers and logs it once", async () => {
+    const fetchMock = mockCatalogue();
+    useDemoStore.getState().reset();
+    const { loadTestbeds } = useDemoStore.getState();
+    await Promise.all([loadTestbeds(), loadTestbeds()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useDemoStore.getState().testbeds.map((t) => t.id)).toEqual(["a"]);
+    expect(useApiLog.getState().calls).toMatchObject([
+      { method: "GET", path: "/testbeds", pending: false, response: { status: 200 } },
+    ]);
+  });
+
+  it("does not ask again once loaded, and asks again after a reset", async () => {
+    const fetchMock = mockCatalogue();
+    useDemoStore.getState().reset();
+    await useDemoStore.getState().loadTestbeds();
+    await useDemoStore.getState().loadTestbeds();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    useDemoStore.getState().reset();
+    await useDemoStore.getState().loadTestbeds();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(useApiLog.getState().calls).toHaveLength(1);
   });
 });
