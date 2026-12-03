@@ -30,7 +30,9 @@ Run both before sending a tranche for review.
 
 Every scene is a route. The space bar runs the next step of the current scene
 (steps are listed in `src/director/steps.ts`); the last step moves to the next
-scene. `R` resets the demo and goes back to scene 1. `D` shows or hides the
+scene. The demo opens on the sign-in screen; its one step presses the sign-in
+button. `R` resets the demo, sign-in included, and goes back to the sign-in
+screen, so every take starts with the same API calls. `D` shows or hides the
 next step in the top bar; it starts hidden in every build, so a recording
 only shows it if asked. Captions are added in editing, not in the app.
 
@@ -45,7 +47,8 @@ openapi/openapi.yaml      the specification (the only real piece)
 src/api/client.ts         single entry point for every API call, typed from the spec
 src/store/demoStore.ts    demo state shared across scenes
 src/director/             recording steps and the space-bar hook
-src/api/auth.ts           federation token, obtained once before the first call
+src/api/auth.ts           federation token: the federated exchange, once, before the first call
+src/api/errors.ts         ApiError and the message a scene shows, shared by the client and auth.ts
 src/api/log.ts            log of the API calls made, shown by the API panel
 src/telemetry/useReplay.ts replays a telemetry batch in real time
 src/data/proposal.ts      scripted content of scenes 2 and 3 (no LLM)
@@ -156,9 +159,16 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   categories; roles are `user`, `testbed-operator`, `federation-admin`.
 - Trusted providers, token lifetime and refresh belong to the security
   framework of T2.4 (SmartAvatar); the spec defines the surface only.
-- The demo has no sign-in scene: `src/api/auth.ts` obtains the token silently
-  before the first call and the client sends it on every request. That call is
-  not shown in the API panel.
+- The demo opens on a sign-in screen with one button, "Sign in with EU-ID /
+  national eID" (T2.4), and no username or password fields: the identity
+  provider signs the person in. The button exchanges the ID token
+  (`POST /auth/token`, grant `federated`), asks who is signed in
+  (`GET /auth/me`), then opens the catalogue. Every other scene sends to the
+  sign-in screen until someone is signed in. Both calls go through
+  `tracked()`, so the API panel starts with them, before `GET /testbeds`. A
+  refused token is shown on the sign-in screen. The top bar shows the person and their organisation from
+  `/auth/me`. The demo has no provider, so it sends the ID token of the spec
+  example; the mock accepts any value.
 
 ## Decisions taken in tranche 7
 
@@ -286,13 +296,16 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   `POST /sandbox-participations` applies (`applied`), supervisors decide with
   `/decision` (`admitted` with conditions and an end date, or `refused`), and
   `/exit` closes it (`completed`, `withdrawn` by the organisation, or
-  `terminated`). Entry and exit criteria are ids assessed as met or not, so
+  `terminated`). The organisation can withdraw an application that is still
+  `applied` as well as an admitted one, so it is not stuck waiting for the
+  supervisors; it then ends `exited` with no `decision`. Entry and exit criteria are ids assessed as met or not, so
   the list can come from D3.5 (Sofia Tech Park, M16) without changing the
   API. A booking joins a participation through `sandboxParticipationId`
   (409 if it is not admitted), and supervisors can then read its
   experiments and results. Decisions arrive as status changes of kind
   `sandbox-participation`.
 - Open for D3.5: the criteria themselves, whether competent authorities need
-  a read-only role separate from the supervisors, and whether an exit report
-  (PDF) is required.
+  a read-only role separate from the supervisors, whether an exit report
+  (PDF) is required, and whether an organisation may withdraw its
+  application before the supervisors decide (the API allows it for now).
 - The demo has no scene for organisations or the sandbox.

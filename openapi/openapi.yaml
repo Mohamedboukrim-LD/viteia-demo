@@ -110,7 +110,8 @@ tags:
       test a VW solution under regulatory supervision; the supervisors admit
       or refuse it against the entry criteria; the organisation books and runs
       experiments inside the participation; the supervisors close it against
-      the exit criteria. Supervisors are members of the sandbox operator, of
+      the exit criteria. The organisation can withdraw at any time before
+      that, even before the decision. Supervisors are members of the sandbox operator, of
       the regulatory supervisor or of a competent authority, with role
       `sandbox-supervisor`, and they can read the bookings, experiments and
       results of the participations. The criteria, the governance and the
@@ -1728,7 +1729,7 @@ paths:
                 name: Tunnel inspection robot with red-zone stop
                 description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
                 sector: construction
-                trl: 6
+                trl: 7
               frameworks: [ai-act, product-safety]
               plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
       responses:
@@ -1746,7 +1747,7 @@ paths:
                   name: Tunnel inspection robot with red-zone stop
                   description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
                   sector: construction
-                  trl: 6
+                  trl: 7
                 frameworks: [ai-act, product-safety]
                 plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
                 appliedAt: '2027-01-14T10:00:00Z'
@@ -1834,11 +1835,13 @@ paths:
       operationId: exitSandboxParticipation
       summary: Close a sandbox participation
       description: |
-        A supervisor closes it with outcome `completed`, assessed against the
-        exit criteria, or `terminated` when a condition was broken; the
-        organisation itself may close it with `withdrawn`. Bookings of the
-        participation that have not started are cancelled. Refused while one
-        of its experiments is running.
+        A supervisor closes an `admitted` participation with outcome
+        `completed`, assessed against the exit criteria, or `terminated` when
+        a condition was broken. The organisation itself may close it with
+        `withdrawn`, while it is `admitted` or already while it is `applied`,
+        to withdraw an application before the supervisors decide. Bookings of
+        the participation that have not started are cancelled. Refused while
+        one of its experiments is running.
       parameters:
         - $ref: '#/components/parameters/SandboxParticipationId'
       requestBody:
@@ -1847,12 +1850,20 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SandboxExit'
-            example:
-              outcome: completed
-              criteria:
-                - { criterionId: exit-1, met: true, note: Red-zone stop within 2 s in all 12 runs }
-                - { criterionId: exit-2, met: true, note: Risk assessment updated with the test results }
-              summary: The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test.
+            examples:
+              completed:
+                summary: A supervisor closes an admitted participation
+                value:
+                  outcome: completed
+                  criteria:
+                    - { criterionId: exit-1, met: true, note: Red-zone stop within 2 s in all 12 runs }
+                    - { criterionId: exit-2, met: true, note: Risk assessment updated with the test results }
+                  summary: The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test.
+              withdrawn:
+                summary: The organisation withdraws its application before the decision
+                value:
+                  outcome: withdrawn
+                  summary: The perception module will not be ready before the summer; we will apply again with the next version.
       responses:
         '200':
           description: The participation, in status `exited`.
@@ -1860,12 +1871,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SandboxParticipation'
+              examples:
+                completed:
+                  $ref: '#/components/examples/SandboxParticipationExited'
+                withdrawn:
+                  $ref: '#/components/examples/SandboxParticipationWithdrawn'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The participation is not `admitted`, or one of its experiments is running.
+          description: |
+            The participation is `refused` or already `exited`, it is still
+            `applied` and the outcome is not `withdrawn`, or one of its
+            experiments is running.
           content:
             application/problem+json:
               schema:
@@ -3334,9 +3353,11 @@ components:
     SandboxStatus:
       type: string
       description: |
-        `applied`: waiting for the supervisors. `admitted`: experiments may be
-        booked inside it. `refused`: not admitted, final. `exited`: closed,
-        final; `exit.outcome` says how.
+        `applied`: waiting for the supervisors; the organisation can still
+        withdraw it. `admitted`: experiments may be booked inside it.
+        `refused`: not admitted, final. `exited`: closed, final;
+        `exit.outcome` says how. An application withdrawn before the decision
+        is `exited` with no `decision`.
       enum: [applied, admitted, refused, exited]
 
     RegulatoryFramework:
@@ -3419,7 +3440,7 @@ components:
       properties:
         outcome:
           type: string
-          description: '`completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation. `terminated`: closed by the supervisors because a condition was broken.'
+          description: '`completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation, before or after the decision. `terminated`: closed by the supervisors because a condition was broken.'
           enum: [completed, withdrawn, terminated]
         criteria:
           type: array
@@ -4141,7 +4162,7 @@ components:
           name: Tunnel inspection robot with red-zone stop
           description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
           sector: construction
-          trl: 6
+          trl: 7
         frameworks: [ai-act, product-safety]
         plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
         appliedAt: '2027-01-14T10:00:00Z'
@@ -4158,6 +4179,59 @@ components:
           decidedAt: '2027-01-28T15:30:00Z'
           decidedBy: usr-s19d
         bookingIds: [bk-2027-0156]
+    SandboxParticipationExited:
+      value:
+        id: sp-2027-0007
+        organisationId: org-demo-construction
+        status: exited
+        solution:
+          name: Tunnel inspection robot with red-zone stop
+          description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
+          sector: construction
+          trl: 7
+        frameworks: [ai-act, product-safety]
+        plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
+        appliedAt: '2027-01-14T10:00:00Z'
+        decision:
+          decision: admit
+          criteria:
+            - { criterionId: entry-1, met: true, note: SME under the EU definition }
+            - { criterionId: entry-2, met: true, note: Solution is innovative and in scope of the AI Act }
+            - { criterionId: entry-3, met: true, note: Test plan and risk assessment provided }
+          conditions:
+            - No real person in the robot's path; workers are simulated in the twin.
+            - Results shared with the supervisors before any field test.
+          endsAt: '2027-06-30T23:59:59Z'
+          decidedAt: '2027-01-28T15:30:00Z'
+          decidedBy: usr-s19d
+        exit:
+          outcome: completed
+          criteria:
+            - { criterionId: exit-1, met: true, note: Red-zone stop within 2 s in all 12 runs }
+            - { criterionId: exit-2, met: true, note: Risk assessment updated with the test results }
+          summary: The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test.
+          exitedAt: '2027-05-20T16:00:00Z'
+          exitedBy: usr-s19d
+        bookingIds: [bk-2027-0156]
+    SandboxParticipationWithdrawn:
+      value:
+        id: sp-2027-0011
+        organisationId: org-demo-construction
+        status: exited
+        solution:
+          name: Site survey drone with scaffold check
+          description: A drone that maps the site every evening and flags scaffolding that differs from the plan.
+          sector: construction
+          trl: 7
+        frameworks: [ai-act, gdpr]
+        plannedTests: Evening survey flights over the site digital twin, then over the outdoor test area; people in the images are blurred on board.
+        appliedAt: '2027-02-03T09:00:00Z'
+        exit:
+          outcome: withdrawn
+          summary: The perception module will not be ready before the summer; we will apply again with the next version.
+          exitedAt: '2027-02-10T11:20:00Z'
+          exitedBy: usr-2b91
+        bookingIds: []
     SandboxParticipationListMine:
       value:
         items:
@@ -4168,7 +4242,7 @@ components:
               name: Tunnel inspection robot with red-zone stop
               description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
               sector: construction
-              trl: 6
+              trl: 7
             frameworks: [ai-act, product-safety]
             plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
             appliedAt: '2027-01-14T10:00:00Z'

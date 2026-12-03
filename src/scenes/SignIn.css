@@ -1,0 +1,38 @@
+/* Temporary styling on the design tokens; the final design replaces it. */
+.signin {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.signin__card {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+  max-width: 28rem;
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.signin__title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.signin__lead {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.signin__button {
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-m);
+}
+
+.signin__error {
+  margin: 0;
+  color: var(--signal);
+}

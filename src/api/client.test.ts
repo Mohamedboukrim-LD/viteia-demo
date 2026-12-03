@@ -29,6 +29,18 @@ describe("authentication", () => {
     const paths = fetchMock.mock.calls.map(([u]) => String(u));
     expect(paths.filter((p) => p.endsWith("/auth/token"))).toHaveLength(1);
     expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get("Authorization")).toBe("Bearer fresh");
+    // The token call itself carries no bearer: it is the one public operation.
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has("Authorization")).toBe(false);
+  });
+
+  it("reads who is behind the token", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      jsonResponse(200, { subject: "usr-7f3a", kind: "person", roles: ["user"] }),
+    );
+    const me = await api.getPrincipal();
+    expect(me.subject).toBe("usr-7f3a");
+    expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/auth\/me$/);
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("Authorization")).toBe("Bearer test-token");
   });
 });
 
