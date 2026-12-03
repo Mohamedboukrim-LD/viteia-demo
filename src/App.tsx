@@ -1,13 +1,15 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useDirector } from "./director/useDirector";
 import { Catalog } from "./scenes/Catalog";
 import { Request } from "./scenes/Request";
 import { Twin } from "./scenes/Twin";
 import { Results } from "./scenes/Results";
+import { SignIn } from "./scenes/SignIn";
 import { useDemoStore } from "./store/demoStore";
 
 const SCENE_TITLE: Record<string, string> = {
+  "/signin": "Sign-in",
   "/catalog": "Scene 1 · Catalogue",
   "/request": "Scene 2 · Request",
   "/twin": "Scene 3 · Digital twin",
@@ -18,19 +20,11 @@ export default function App() {
   const { pathname } = useLocation();
   const theme = useDemoStore((s) => s.theme);
   const principal = useDemoStore((s) => s.principal);
-  const signIn = useDemoStore((s) => s.signIn);
   const director = useDirector();
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
-
-  // Any scene opened first signs in; the catalogue waits for the same sign-in.
-  // A failure shows in the scene that needed the call.
-  const signedIn = principal !== null;
-  useEffect(() => {
-    if (!signedIn) signIn().catch(() => undefined);
-  }, [signedIn, signIn]);
 
   return (
     <div className="stage">
@@ -51,13 +45,21 @@ export default function App() {
       </header>
       <main className="scene">
         <Routes>
-          <Route path="/" element={<Navigate to="/catalog" replace />} />
-          <Route path="/catalog" element={<Catalog />} />
-          <Route path="/request" element={<Request />} />
-          <Route path="/twin" element={<Twin />} />
-          <Route path="/results" element={<Results />} />
+          <Route path="/" element={<Navigate to="/signin" replace />} />
+          <Route path="/signin" element={<SignIn />} />
+          <Route path="/catalog" element={<SignedIn><Catalog /></SignedIn>} />
+          <Route path="/request" element={<SignedIn><Request /></SignedIn>} />
+          <Route path="/twin" element={<SignedIn><Twin /></SignedIn>} />
+          <Route path="/results" element={<SignedIn><Results /></SignedIn>} />
         </Routes>
       </main>
     </div>
   );
+}
+
+/* Every scene after the sign-in screen needs someone signed in; without, the
+   sign-in screen is shown first, also after a reset (R). */
+function SignedIn({ children }: { children: ReactNode }) {
+  const principal = useDemoStore((s) => s.principal);
+  return principal ? children : <Navigate to="/signin" replace />;
 }

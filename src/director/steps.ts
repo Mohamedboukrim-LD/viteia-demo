@@ -9,9 +9,25 @@ export type Step = {
   run: (navigate: (to: string) => void) => void;
 };
 
-export const SCENE_ORDER = ["/catalog", "/request", "/twin", "/results"] as const;
+export const SCENE_ORDER = ["/signin", "/catalog", "/request", "/twin", "/results"] as const;
+
+/* What the sign-in button does: POST /auth/token, GET /auth/me, then the
+   catalogue. A refused token stays on the sign-in screen, which shows it. */
+export function enterAfterSignIn(navigate: (to: string) => void): void {
+  useDemoStore
+    .getState()
+    .signIn()
+    .then(() => navigate("/catalog"))
+    .catch(() => undefined);
+}
 
 export const steps: Record<string, Step[]> = {
+  "/signin": [
+    {
+      label: "Sign in with EU-ID / national eID (POST /auth/token, GET /auth/me)",
+      run: enterAfterSignIn,
+    },
+  ],
   "/catalog": [
     {
       label: "Turn on high contrast",

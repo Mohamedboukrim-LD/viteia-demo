@@ -30,8 +30,9 @@ Run both before sending a tranche for review.
 
 Every scene is a route. The space bar runs the next step of the current scene
 (steps are listed in `src/director/steps.ts`); the last step moves to the next
-scene. `R` resets the demo, sign-in included, and goes back to scene 1, so
-every take starts with the same API calls. `D` shows or hides the
+scene. The demo opens on the sign-in screen; its one step presses the sign-in
+button. `R` resets the demo, sign-in included, and goes back to the sign-in
+screen, so every take starts with the same API calls. `D` shows or hides the
 next step in the top bar; it starts hidden in every build, so a recording
 only shows it if asked. Captions are added in editing, not in the app.
 
@@ -158,12 +159,14 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   categories; roles are `user`, `testbed-operator`, `federation-admin`.
 - Trusted providers, token lifetime and refresh belong to the security
   framework of T2.4 (SmartAvatar); the spec defines the surface only.
-- The demo has no sign-in screen: the person is taken as already signed in at
-  their organisation's identity provider, which belongs to T2.4. Before the
-  catalogue loads, the portal exchanges the ID token (`POST /auth/token`, grant
-  `federated`) and asks who is signed in (`GET /auth/me`). Both calls go
-  through `tracked()`, so the API panel starts with them, before
-  `GET /testbeds`. The top bar shows the person and their organisation from
+- The demo opens on a sign-in screen with one button, "Sign in with EU-ID /
+  national eID" (T2.4), and no username or password fields: the identity
+  provider signs the person in. The button exchanges the ID token
+  (`POST /auth/token`, grant `federated`), asks who is signed in
+  (`GET /auth/me`), then opens the catalogue. Every other scene sends to the
+  sign-in screen until someone is signed in. Both calls go through
+  `tracked()`, so the API panel starts with them, before `GET /testbeds`. A
+  refused token is shown on the sign-in screen. The top bar shows the person and their organisation from
   `/auth/me`. The demo has no provider, so it sends the ID token of the spec
   example; the mock accepts any value.
 

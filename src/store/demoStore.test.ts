@@ -113,5 +113,22 @@ describe("sign-in and catalogue", () => {
       { method: "POST", path: "/auth/token", error: "401 Unauthorized on POST /auth/token" },
     ]);
     expect(useDemoStore.getState().principal).toBeNull();
+    // The sign-in screen shows the refusal and lets the person try again.
+    expect(useDemoStore.getState()).toMatchObject({
+      signInPending: false,
+      signInError: "401 Unauthorized on POST /auth/token",
+    });
+  });
+
+  it("shows the sign-in in progress, then clears it; a reset clears an earlier refusal", async () => {
+    mockFederation();
+    useDemoStore.setState({ signInError: "earlier" });
+    useDemoStore.getState().reset();
+    expect(useDemoStore.getState().signInError).toBeNull();
+    const signingIn = useDemoStore.getState().signIn();
+    expect(useDemoStore.getState().signInPending).toBe(true);
+    await signingIn;
+    expect(useDemoStore.getState()).toMatchObject({ signInPending: false, signInError: null });
+    expect(logged()).toEqual(["POST /auth/token", "GET /auth/me"]);
   });
 });

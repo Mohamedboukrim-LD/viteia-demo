@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { auth } from "../api/auth";
-import { api, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
+import { api, errorMessage, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 
 export type Theme = "default" | "contrast";
@@ -12,8 +12,11 @@ type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
 
-  // Who is signed in, from GET /auth/me after the token exchange.
+  // Who is signed in, from GET /auth/me after the token exchange. The
+  // sign-in screen shows the exchange in progress and a refused one.
   principal: Principal | null;
+  signInPending: boolean;
+  signInError: string | null;
   signIn: () => Promise<void>;
 
   testbeds: Testbed[];
@@ -51,6 +54,8 @@ type DemoState = {
 const initial = {
   theme: "default" as Theme,
   principal: null as Principal | null,
+  signInPending: false,
+  signInError: null as string | null,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
   requestPhase: "idle" as RequestPhase,
@@ -77,13 +82,20 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   // POST /auth/token (grant `federated`), then GET /auth/me.
   signIn: () => {
     if (get().principal) return Promise.resolve();
-    signingIn ??= auth
-      .token()
-      .then(() => tracked({ method: "GET", path: "/auth/me" }, 200, () => api.getPrincipal()))
-      .then((principal) => set({ principal }))
-      .finally(() => {
-        signingIn = null;
-      });
+    if (!signingIn) {
+      set({ signInPending: true, signInError: null });
+      signingIn = auth
+        .token()
+        .then(() => tracked({ method: "GET", path: "/auth/me" }, 200, () => api.getPrincipal()))
+        .then((principal) => set({ principal, signInPending: false }))
+        .catch((e: unknown) => {
+          set({ signInPending: false, signInError: errorMessage(e) });
+          throw e;
+        })
+        .finally(() => {
+          signingIn = null;
+        });
+    }
     return signingIn;
   },
   setTestbeds: (testbeds) => set({ testbeds }),
