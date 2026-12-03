@@ -854,11 +854,13 @@ export interface paths {
         put?: never;
         /**
          * Close a sandbox participation
-         * @description A supervisor closes it with outcome `completed`, assessed against the
-         *     exit criteria, or `terminated` when a condition was broken; the
-         *     organisation itself may close it with `withdrawn`. Bookings of the
-         *     participation that have not started are cancelled. Refused while one
-         *     of its experiments is running.
+         * @description A supervisor closes an `admitted` participation with outcome
+         *     `completed`, assessed against the exit criteria, or `terminated` when
+         *     a condition was broken. The organisation itself may close it with
+         *     `withdrawn`, while it is `admitted` or already while it is `applied`,
+         *     to withdraw an application before the supervisors decide. Bookings of
+         *     the participation that have not started are cancelled. Refused while
+         *     one of its experiments is running.
          */
         post: operations["exitSandboxParticipation"];
         delete?: never;
@@ -1549,9 +1551,11 @@ export interface components {
             items: components["schemas"]["Webhook"][];
         };
         /**
-         * @description `applied`: waiting for the supervisors. `admitted`: experiments may be
-         *     booked inside it. `refused`: not admitted, final. `exited`: closed,
-         *     final; `exit.outcome` says how.
+         * @description `applied`: waiting for the supervisors; the organisation can still
+         *     withdraw it. `admitted`: experiments may be booked inside it.
+         *     `refused`: not admitted, final. `exited`: closed, final;
+         *     `exit.outcome` says how. An application withdrawn before the decision
+         *     is `exited` with no `decision`.
          * @enum {string}
          */
         SandboxStatus: "applied" | "admitted" | "refused" | "exited";
@@ -1595,7 +1599,7 @@ export interface components {
         };
         SandboxExit: {
             /**
-             * @description `completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation. `terminated`: closed by the supervisors because a condition was broken.
+             * @description `completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation, before or after the decision. `terminated`: closed by the supervisors because a condition was broken.
              * @enum {string}
              */
             outcome: "completed" | "withdrawn" | "terminated";
@@ -3381,7 +3385,7 @@ export interface operations {
                  *         "name": "Tunnel inspection robot with red-zone stop",
                  *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
                  *         "sector": "construction",
-                 *         "trl": 6
+                 *         "trl": 7
                  *       },
                  *       "frameworks": [
                  *         "ai-act",
@@ -3409,7 +3413,7 @@ export interface operations {
                      *         "name": "Tunnel inspection robot with red-zone stop",
                      *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
                      *         "sector": "construction",
-                     *         "trl": 6
+                     *         "trl": 7
                      *       },
                      *       "frameworks": [
                      *         "ai-act",
@@ -3531,24 +3535,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "outcome": "completed",
-                 *       "criteria": [
-                 *         {
-                 *           "criterionId": "exit-1",
-                 *           "met": true,
-                 *           "note": "Red-zone stop within 2 s in all 12 runs"
-                 *         },
-                 *         {
-                 *           "criterionId": "exit-2",
-                 *           "met": true,
-                 *           "note": "Risk assessment updated with the test results"
-                 *         }
-                 *       ],
-                 *       "summary": "The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test."
-                 *     }
-                 */
                 "application/json": components["schemas"]["SandboxExit"];
             };
         };
@@ -3564,7 +3550,11 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The participation is not `admitted`, or one of its experiments is running. */
+            /**
+             * @description The participation is `refused` or already `exited`, it is still
+             *     `applied` and the outcome is not `withdrawn`, or one of its
+             *     experiments is running.
+             */
             409: {
                 headers: {
                     [name: string]: unknown;

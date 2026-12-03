@@ -293,13 +293,16 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   `POST /sandbox-participations` applies (`applied`), supervisors decide with
   `/decision` (`admitted` with conditions and an end date, or `refused`), and
   `/exit` closes it (`completed`, `withdrawn` by the organisation, or
-  `terminated`). Entry and exit criteria are ids assessed as met or not, so
+  `terminated`). The organisation can withdraw an application that is still
+  `applied` as well as an admitted one, so it is not stuck waiting for the
+  supervisors; it then ends `exited` with no `decision`. Entry and exit criteria are ids assessed as met or not, so
   the list can come from D3.5 (Sofia Tech Park, M16) without changing the
   API. A booking joins a participation through `sandboxParticipationId`
   (409 if it is not admitted), and supervisors can then read its
   experiments and results. Decisions arrive as status changes of kind
   `sandbox-participation`.
 - Open for D3.5: the criteria themselves, whether competent authorities need
-  a read-only role separate from the supervisors, and whether an exit report
-  (PDF) is required.
+  a read-only role separate from the supervisors, whether an exit report
+  (PDF) is required, and whether an organisation may withdraw its
+  application before the supervisors decide (the API allows it for now).
 - The demo has no scene for organisations or the sandbox.
