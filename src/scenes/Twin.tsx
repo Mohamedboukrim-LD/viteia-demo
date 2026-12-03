@@ -1,5 +1,6 @@
 import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from "react";
 import { api, errorMessage } from "../api/client";
+import { settle } from "../api/settle";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
@@ -88,6 +89,8 @@ export function Twin() {
     tracked({ method: "POST", path: `/experiments/${experiment.id}/stop` }, 202, () =>
       api.stopExperiment(experiment.id),
     )
+      // 202 gives `stopping`; `stopped` arrives as a status change.
+      .then((stopping) => settle(stopping))
       .then((stopped) => {
         if (cancelled) return;
         setExperiment(stopped);

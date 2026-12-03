@@ -87,7 +87,7 @@ describe("api experiments", () => {
 
   it("starts and stops without a body", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse(202, { id: "ex-1", status: "running" }),
+      jsonResponse(202, { id: "ex-1", status: "starting" }),
     );
     await api.startExperiment("ex-1");
     await api.stopExperiment("ex-1");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
+import { settle } from "../api/settle";
 import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
 import { twinSceneModule } from "../components/lazy";
@@ -96,6 +97,8 @@ export function Request() {
           api.startExperiment(created.id),
         ),
       )
+      // 202 gives `starting`; `running` arrives as a status change.
+      .then((starting) => settle(starting))
       .then((running) => {
         if (cancelled) return;
         setExperiment(running);

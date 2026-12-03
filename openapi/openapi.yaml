@@ -120,7 +120,7 @@ tags:
     description: |
       How a client learns that an asynchronous operation has finished without
       polling the resource: a booking confirmed or rejected, an experiment
-      running or failed, an asset ready or rejected. Each one is a status
+      running, stopped or failed, an asset ready or rejected. Each one is a status
       change, read as a stream or a batch (`GET /status-changes`) or received
       on a webhook. No scope of its own: a caller receives the status changes
       of the resources it may read.
@@ -606,6 +606,8 @@ paths:
               examples:
                 running:
                   $ref: '#/components/examples/ExperimentRunning'
+                stopped:
+                  $ref: '#/components/examples/ExperimentStopped'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -616,8 +618,9 @@ paths:
       summary: Start an experiment
       description: |
         Asks every testbed in the workflow to start its step. Returns as soon as
-        the federation has accepted the request; the status moves to `running`
-        when all testbeds confirm, or to `failed` if one does not. Follow it
+        the federation has accepted the request, with the experiment in status
+        `starting`. The final status arrives as a status change: `running`
+        when all testbeds confirm, or `failed` if one does not. Follow it
         with the status changes (`GET /status-changes?resource=` or a webhook)
         instead of polling the experiment. Samples arrive on the telemetry
         stream (tranche 4).
@@ -625,14 +628,14 @@ paths:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
         '202':
-          description: Start accepted.
+          description: Start accepted. The experiment is `starting`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Experiment'
               examples:
-                running:
-                  $ref: '#/components/examples/ExperimentRunning'
+                starting:
+                  $ref: '#/components/examples/ExperimentStarting'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -710,19 +713,25 @@ paths:
       tags: [experiments]
       operationId: stopExperiment
       summary: Stop an experiment
-      description: Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`, which arrives as a status change.
+      description: |
+        Asks every testbed in the workflow to stop its step and release its
+        resources. Returns as soon as the federation has accepted the request,
+        with the experiment in status `stopping`. The final status arrives as a
+        status change: `stopped` when all testbeds confirm, or `failed` if one
+        does not. Results (tranche 4) become available once the status is
+        `stopped` or `completed`.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
         '202':
-          description: Stop accepted.
+          description: Stop accepted. The experiment is `stopping`.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Experiment'
               examples:
-                stopped:
-                  $ref: '#/components/examples/ExperimentStopped'
+                stopping:
+                  $ref: '#/components/examples/ExperimentStopping'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -812,7 +821,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The experiment is still running.
+          description: The experiment is not `stopped` or `completed` yet.
           content:
             application/problem+json:
               schema:
@@ -855,7 +864,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The experiment is still running.
+          description: The experiment is not `stopped` or `completed` yet.
           content:
             application/problem+json:
               schema:
@@ -2360,7 +2369,7 @@ components:
 
     ExperimentStatus:
       type: string
-      enum: [created, starting, running, paused, completed, stopped, failed]
+      enum: [created, starting, running, paused, stopping, completed, stopped, failed]
 
     WorkflowStep:
       type: object
@@ -3578,12 +3587,74 @@ components:
           assets:
             - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
           testbeds: []
+    ExperimentStarting:
+      value:
+        id: ex-2027-0391
+        bookingId: bk-2027-0142
+        name: Tunnel inspection with quadruped robot
+        status: starting
+        testbedIds: [tb-sofia-robotics, tb-oulu-5g-xr]
+        scenario:
+          name: highway-site-tunnel-inspection
+          assetIds: [as-tunnel-entrance]
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
+        steps:
+          - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
+          - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
+        createdAt: '2027-02-03T09:02:10Z'
+        startedAt: '2027-02-03T09:03:00Z'
+        stoppedAt: null
+        telemetryStream: null
+        manifest:
+          vocabularyVersion: '2027.1'
+          seed: 20270203
+          assets:
+            - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+          testbeds: []
     ExperimentRunning:
       value:
         id: ex-2027-0391
         bookingId: bk-2027-0142
         name: Tunnel inspection with quadruped robot
         status: running
+        testbedIds: [tb-sofia-robotics, tb-oulu-5g-xr]
+        scenario:
+          name: highway-site-tunnel-inspection
+          assetIds: [as-tunnel-entrance]
+          siteAssetId: as-tunnel-entrance
+          zones:
+            - { id: red-zone-1, kind: restricted, footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 }
+            - { id: red-zone-2, kind: restricted, footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 }
+          schedule:
+            - { at: 1200, type: network-degradation, testbedId: tb-oulu-5g-xr, payload: { extraLatencyMs: 30, durationS: 60 } }
+          parameters: { durationMinutes: 90, inspectionRoute: tunnel-north }
+        steps:
+          - { order: 1, testbedId: tb-sofia-robotics, role: run-twin, description: Run the site digital twin and the robot }
+          - { order: 2, testbedId: tb-oulu-5g-xr, role: stream-xr, description: Stream the twin to two headsets over the 5G slice }
+        createdAt: '2027-02-03T09:02:10Z'
+        startedAt: '2027-02-03T09:03:00Z'
+        stoppedAt: null
+        telemetryStream: /experiments/ex-2027-0391/telemetry
+        manifest:
+          vocabularyVersion: '2027.1'
+          seed: 20270203
+          assets:
+            - { assetId: as-tunnel-entrance, version: 3, sha256: f9f41139bd030ca9af6968292bc289ca8da2b43e34371c39e665a5e430c77f74 }
+          testbeds:
+            - { testbedId: tb-sofia-robotics, engine: unity, engineVersion: '6000.0', adapterVersion: 0.4.2, conformanceRunAt: '2027-01-10T09:00:00Z', simulatedMetrics: [workersOnSite] }
+            - { testbedId: tb-oulu-5g-xr, engine: unity, engineVersion: '6000.0', adapterVersion: 0.3.7, conformanceRunAt: '2027-01-08T14:30:00Z', simulatedMetrics: [] }
+    ExperimentStopping:
+      value:
+        id: ex-2027-0391
+        bookingId: bk-2027-0142
+        name: Tunnel inspection with quadruped robot
+        status: stopping
         testbedIds: [tb-sofia-robotics, tb-oulu-5g-xr]
         scenario:
           name: highway-site-tunnel-inspection
@@ -3983,13 +4054,15 @@ components:
             createdAt: '2027-01-15T11:20:00Z'
         nextCursor: null
     StatusChangesHighwayTwin:
-      summary: The site model becomes ready, then the experiment is created and started
+      summary: The site model becomes ready, then the experiment is created, started and stopped
       value:
         items:
           - { id: sc-000809, kind: asset, resourceId: as-tunnel-entrance, status: ready, previousStatus: processing, occurredAt: '2027-02-02T16:41:10Z' }
           - { id: sc-000812, kind: experiment, resourceId: ex-2027-0391, status: created, previousStatus: null, occurredAt: '2027-02-03T09:02:10Z' }
           - { id: sc-000813, kind: experiment, resourceId: ex-2027-0391, status: starting, previousStatus: created, occurredAt: '2027-02-03T09:03:00Z' }
           - { id: sc-000814, kind: experiment, resourceId: ex-2027-0391, status: running, previousStatus: starting, occurredAt: '2027-02-03T09:03:04Z' }
+          - { id: sc-000851, kind: experiment, resourceId: ex-2027-0391, status: stopping, previousStatus: running, occurredAt: '2027-02-03T09:48:27Z' }
+          - { id: sc-000852, kind: experiment, resourceId: ex-2027-0391, status: stopped, previousStatus: stopping, occurredAt: '2027-02-03T09:48:30Z' }
     VocabularyHighwayTwin:
       summary: The terms used by the highway twin experiment
       value:

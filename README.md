@@ -177,10 +177,13 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   maintenance; at most 31 days per call. It is information, not a hold: a
   booking made afterwards can still get a `quantity` violation. Other
   organisations' bookings lower the counts but are not shown.
-- Asynchronous operations (booking `pending`, experiment `starting`, asset
-  `processing`) end with a `StatusChange`, read from `GET /status-changes`:
-  a stream (`text/event-stream`, resumed with `Last-Event-ID`) or a batch read
-  from `after`, as for the telemetry. Changes are kept 7 days. The name keeps
+- Asynchronous operations (booking `pending`, experiment `starting` or
+  `stopping`, asset `processing`) end with a `StatusChange`, read from
+  `GET /status-changes`. Start and stop answer `202` with the experiment
+  `starting` or `stopping`; `running`, `stopped` or `failed` comes only as a
+  status change. Status changes are read as a stream (`text/event-stream`,
+  resumed with `Last-Event-ID`) or a batch read from `after`, as for the
+  telemetry. Changes are kept 7 days. The name keeps
   it apart from the events injected into an experiment and the events in
   telemetry.
 - Webhooks are for services (CI, testbed adapters): `POST /webhooks` with an

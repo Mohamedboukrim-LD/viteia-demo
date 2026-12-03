@@ -45,6 +45,8 @@
 }
 
 .twin__status--running { color: var(--ok); border-color: var(--ok); }
+.twin__status--starting,
+.twin__status--stopping { color: var(--ink-soft); border-style: dashed; }
 .twin__status--stopped { color: var(--ink-soft); }
 
 .twin__controls {
