@@ -719,7 +719,8 @@ paths:
         with the experiment in status `stopping`. The final status arrives as a
         status change: `stopped` when all testbeds confirm, or `failed` if one
         does not. Results (tranche 4) become available once the status is
-        `stopped` or `completed`.
+        `stopped` or `completed`. Accepted while the experiment is `starting`,
+        `running` or `paused`; a second stop while it is `stopping` is refused.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
@@ -734,6 +735,16 @@ paths:
                   $ref: '#/components/examples/ExperimentStopping'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: The experiment is not in status `starting`, `running` or `paused`, for instance already `stopping` or `stopped`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://api.viteia.example/problems/invalid-transition
+                title: Experiment cannot be stopped from its current status
+                status: 409
 
   /experiments/{experimentId}/telemetry:
     get:
@@ -828,7 +839,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
               example:
                 type: https://api.viteia.example/problems/results-not-ready
-                title: Results are not available while the experiment runs
+                title: Results are not available until the experiment is stopped or completed
                 status: 409
 
   /experiments/{experimentId}/results/report:
@@ -871,7 +882,7 @@ paths:
                 $ref: '#/components/schemas/Problem'
               example:
                 type: https://api.viteia.example/problems/results-not-ready
-                title: Results are not available while the experiment runs
+                title: Results are not available until the experiment is stopped or completed
                 status: 409
 
   /assets:

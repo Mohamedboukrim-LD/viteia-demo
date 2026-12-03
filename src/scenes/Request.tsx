@@ -97,11 +97,27 @@ export function Request() {
           api.startExperiment(created.id),
         ),
       )
-      // 202 gives `starting`; `running` arrives as a status change.
-      .then((starting) => settle(starting))
-      .then((running) => {
-        if (cancelled) return;
-        setExperiment(running);
+      .then((starting) => {
+        if (cancelled) return null;
+        // 202 gives `starting`, shown at once; `running` arrives as a status change.
+        setExperiment(starting);
+        return settle(starting, { isCancelled: () => cancelled }).catch((e: unknown) => {
+          // The start was accepted: keep the experiment rather than offer to
+          // create and start a second one on the same booking.
+          if (!cancelled) setError(errorMessage(e));
+          return starting;
+        });
+      })
+      .then((settled) => {
+        if (cancelled || !settled) return;
+        if (settled.status === "failed") {
+          // A failed experiment cannot be started again: offer a new one.
+          setExperiment(null);
+          setError(`Experiment ${settled.id} failed to start: a testbed did not confirm its step.`);
+          setPhase("booked");
+          return;
+        }
+        setExperiment(settled);
         setPhase("started");
       })
       .catch((e: unknown) => {

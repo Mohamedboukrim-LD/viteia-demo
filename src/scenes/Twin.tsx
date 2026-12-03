@@ -83,17 +83,30 @@ export function Twin() {
   }, [phase, experiment, setPhase]);
 
   // Phase "stopping": POST /experiments/{id}/stop. The replay freezes.
+  // Keyed on the id: storing the `stopping` experiment must not run it again.
+  const experimentId = experiment?.id;
   useEffect(() => {
-    if (phase !== "stopping" || !experiment) return;
+    if (phase !== "stopping" || !experimentId) return;
     let cancelled = false;
-    tracked({ method: "POST", path: `/experiments/${experiment.id}/stop` }, 202, () =>
-      api.stopExperiment(experiment.id),
+    tracked({ method: "POST", path: `/experiments/${experimentId}/stop` }, 202, () =>
+      api.stopExperiment(experimentId),
     )
-      // 202 gives `stopping`; `stopped` arrives as a status change.
-      .then((stopping) => settle(stopping))
-      .then((stopped) => {
-        if (cancelled) return;
-        setExperiment(stopped);
+      .then((stopping) => {
+        if (cancelled) return null;
+        // 202 gives `stopping`, shown at once; `stopped` arrives as a status change.
+        setExperiment(stopping);
+        return settle(stopping, { isCancelled: () => cancelled }).catch((e: unknown) => {
+          // The stop was accepted: do not offer to stop again.
+          if (!cancelled) setError(errorMessage(e));
+          return stopping;
+        });
+      })
+      .then((settled) => {
+        if (cancelled || !settled) return;
+        setExperiment(settled);
+        if (settled.status === "failed") {
+          setError(`Experiment ${settled.id} failed to stop: a testbed did not confirm.`);
+        }
         setPhase("stopped");
       })
       .catch((e: unknown) => {
@@ -104,7 +117,7 @@ export function Twin() {
     return () => {
       cancelled = true;
     };
-  }, [phase, experiment, setExperiment, setPhase]);
+  }, [phase, experimentId, setExperiment, setPhase]);
 
   if (!experiment) {
     return (

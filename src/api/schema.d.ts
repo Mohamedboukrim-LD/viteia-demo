@@ -275,7 +275,8 @@ export interface paths {
          *     with the experiment in status `stopping`. The final status arrives as a
          *     status change: `stopped` when all testbeds confirm, or `failed` if one
          *     does not. Results (tranche 4) become available once the status is
-         *     `stopped` or `completed`.
+         *     `stopped` or `completed`. Accepted while the experiment is `starting`,
+         *     `running` or `paused`; a second stop while it is `stopping` is refused.
          */
         post: operations["stopExperiment"];
         delete?: never;
@@ -2261,6 +2262,22 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description The experiment is not in status `starting`, `running` or `paused`, for instance already `stopping` or `stopped`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/invalid-transition",
+                     *       "title": "Experiment cannot be stopped from its current status",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getTelemetry: {
@@ -2322,7 +2339,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "type": "https://api.viteia.example/problems/results-not-ready",
-                     *       "title": "Results are not available while the experiment runs",
+                     *       "title": "Results are not available until the experiment is stopped or completed",
                      *       "status": 409
                      *     }
                      */
@@ -2362,7 +2379,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "type": "https://api.viteia.example/problems/results-not-ready",
-                     *       "title": "Results are not available while the experiment runs",
+                     *       "title": "Results are not available until the experiment is stopped or completed",
                      *       "status": 409
                      *     }
                      */
