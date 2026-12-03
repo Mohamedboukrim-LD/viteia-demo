@@ -77,6 +77,8 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
 | 6 | identity | done | done | none | ready for review |
 | 7 | lists, availability, notifications | done | done | none | ready for review |
 | 8 | results report and data download | done | done | none | ready for review |
+| 9 | interoperability, scenario, VW security | done | done | Request (scene 2), Digital twin (scene 3): request bodies only | ready for review |
+| 10 | organisations, regulatory sandbox | done | done | none | ready for review |
 
 ## Decisions taken in tranche 1
 
@@ -219,3 +221,82 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   experiment id. If files grow too large for this, short-lived signed URLs
   are the next step.
 - The results scene of the demo does not show a download button yet.
+
+## Decisions taken in tranche 9
+
+- The user's own scenario is part of `POST /experiments`, not a file type.
+  The 3D content is uploaded as assets (glTF only, tranche 5); the rest is
+  the `scenario` object: asset versions, `siteAssetId`, `zones`, a
+  `schedule` of stimuli, a `seed` and free `parameters`. A scenario file
+  in an engine's own format (a Unity scene, an Unreal level) would tie the
+  experiment to one engine. If a lab needs a standard such as OpenSCENARIO,
+  it can be added later as an asset format. In the product text, "upload
+  their own scenario" means "upload their site model and describe their
+  scenario".
+- Semantic interoperability (T3.3 item 7) is `GET /vocabulary`: the terms
+  for the strings that used to be free (step roles, injected events,
+  detected events, metric names), each with a definition, a UCUM unit for
+  metrics and a payload schema for injected events. Closed sets (domains,
+  engines, capability kinds) stay enums in the spec. Terms are added, never
+  renamed; a deprecated term is still accepted. Requests with an unknown
+  term get 422. A metric that a testbed sends and that is not a term yet is
+  kept but not aggregated, and the conformance suite reports it.
+- One convention for space and time: metres in the glTF 2.0 frame of the
+  site model (right-handed, +Y up, front facing +Z), zones drawn on the
+  ground plane as `[x, z]`, instants in UTC. The testbed adapter converts:
+  Unity is left-handed, Y up, in metres (one axis is mirrored); Unreal is
+  left-handed, Z up, in centimetres; Godot has the same axes and units as
+  glTF.
+- VW-specific security (T3.3 item 9: protecting VW IP, managing synthetic
+  data, reproducibility); the general security framework stays with T2.4.
+  - IP: `GET /assets/{id}/access-log` shows the owner which testbed read
+    which version, for which booking, and when it deleted its copy
+    (`purged`, at the latest when the booking ends; flagged after an hour).
+  - Synthetic data: the experiment manifest lists the metrics each testbed
+    simulates, detected events carry `simulated`, and the report marks both.
+    In the example the robot is real and the workers are simulated in the
+    twin.
+  - Reproducibility: `manifest` on the experiment records the vocabulary
+    version, seed, asset versions with SHA-256, and per testbed the engine,
+    adapter version and conformance run. To repeat a run, send the same
+    scenario with `assetVersions` and `seed` from the manifest in a new
+    booking. There is no rerun endpoint, because a rerun needs a booking
+    anyway.
+- The demo's scripted experiment request now sends `zones` and a `schedule`
+  instead of `alertZones` in `parameters`, and the obstacle has a position in
+  the scenario frame instead of a place name. The coordinates are those of
+  `TwinScene`.
+
+## Decisions taken in tranche 10
+
+- The federation holds no passwords. A federation admin registers an
+  organisation with the OpenID Connect issuer of its identity provider and
+  the e-mail of its first `organisation-admin`. That admin invites members
+  (matched by e-mail at their first sign-in), changes roles, suspends or
+  removes them, and creates service clients for `client_credentials` (the
+  secret is shown once). The tokens of a suspended or removed member or a
+  deleted client are refused at once, which T2.4 has to support.
+- New roles: `organisation-admin` and `sandbox-supervisor`. An organisation
+  admin can grant `user`, `organisation-admin` and, for a testbed operator,
+  `testbed-operator`. Only a federation admin can grant `sandbox-supervisor`
+  and `federation-admin`. An organisation always keeps one active admin
+  (409). A testbed operator operates the testbeds of their organisation
+  (`Organisation.testbedIds`). New scopes: `organisations:write`,
+  `sandbox:write`, `sandbox:supervise`.
+- The new operations answer 403 with a problem body when the role or scope
+  is missing. Older operations still list only 401 and 404; aligning them is
+  left for a later pass.
+- The regulatory sandbox (SO5, T3.4) has a flow but no methodology yet.
+  `POST /sandbox-participations` applies (`applied`), supervisors decide with
+  `/decision` (`admitted` with conditions and an end date, or `refused`), and
+  `/exit` closes it (`completed`, `withdrawn` by the organisation, or
+  `terminated`). Entry and exit criteria are ids assessed as met or not, so
+  the list can come from D3.5 (Sofia Tech Park, M16) without changing the
+  API. A booking joins a participation through `sandboxParticipationId`
+  (409 if it is not admitted), and supervisors can then read its
+  experiments and results. Decisions arrive as status changes of kind
+  `sandbox-participation`.
+- Open for D3.5: the criteria themselves, whether competent authorities need
+  a read-only role separate from the supervisors, and whether an exit report
+  (PDF) is required.
+- The demo has no scene for organisations or the sandbox.

@@ -105,7 +105,8 @@ export interface paths {
          * List bookings
          * @description The bookings the caller may see: a `user` sees those of their
          *     organisation, a `testbed-operator` those on the testbeds they operate,
-         *     a `federation-admin` all of them. Filters are combined with AND.
+         *     a `sandbox-supervisor` those made inside a sandbox participation, a
+         *     `federation-admin` all of them. Filters are combined with AND.
          *     Ordered by the start of the window, earliest first; use `from` to
          *     start at today.
          */
@@ -121,6 +122,8 @@ export interface paths {
          *     testbed has to confirm by hand the status is `pending`; the change to
          *     `confirmed` or `rejected` arrives as a status change (notifications).
          *     Check `GET /testbeds/{testbedId}/availability` first to pick a window.
+         *     A booking made for a regulatory sandbox test names the participation
+         *     in `sandboxParticipationId`; its supervisors can then follow it.
          */
         post: operations["createBooking"];
         delete?: never;
@@ -170,8 +173,11 @@ export interface paths {
         put?: never;
         /**
          * Create an experiment inside a confirmed booking
-         * @description Validates that the booking is confirmed and that every step references a
-         *     testbed of that booking. The experiment is created in status `created`;
+         * @description Validates that the booking is confirmed, that every step references a
+         *     testbed of that booking, that every asset is `ready` and readable by
+         *     those testbeds, and that step roles and scheduled events are terms of
+         *     the vocabulary. The experiment is created in status `created`, with a
+         *     manifest of the asset versions, the seed and the vocabulary version;
          *     it does not run until `start` is called.
          */
         post: operations["createExperiment"];
@@ -240,7 +246,10 @@ export interface paths {
          * @description A stimulus the user sends to the scenario while it runs: an obstacle in
          *     front of the robot, a network degradation, a sensor failure. The testbed
          *     named in `testbedId` applies it; without `testbedId` the federation
-         *     routes it to every testbed in the workflow.
+         *     routes it to every testbed in the workflow. `type` is an
+         *     `injected-event` term of the vocabulary and `payload` follows the
+         *     schema the term gives. Stimuli known in advance go in the scenario's
+         *     `schedule` instead, so that every run gets them at the same time.
          */
         post: operations["injectEvent"];
         delete?: never;
@@ -334,11 +343,13 @@ export interface paths {
         /**
          * Download the report of an experiment
          * @description The results as a document for people: what was tested (experiment,
-         *     scenario, assets with the version used, purpose and window of the
-         *     booking), the QoS requested, guaranteed and measured on each testbed,
-         *     the overall metrics, the timeline of the events detected and whether
-         *     the QoS was met. Built from the same data as
-         *     `GET /experiments/{experimentId}/results`, so the figures match.
+         *     scenario, purpose and window of the booking, and the manifest: asset
+         *     versions and hashes, seed, engine and adapter versions), the QoS
+         *     requested, guaranteed and measured on each testbed, the overall
+         *     metrics, the timeline of the events detected and whether the QoS was
+         *     met. Simulated metrics and events are marked as such. Built from the
+         *     same data as `GET /experiments/{experimentId}/results`, so the figures
+         *     match.
          *     Tagged PDF (PDF/UA), so screen readers can read it. It needs the
          *     bearer token like every call: the portal downloads it with `fetch` and
          *     saves the file, because a plain link cannot send the token.
@@ -420,6 +431,34 @@ export interface paths {
          * @description Newest first. An experiment records which version it used, so a test run in March can say it ran on version 3.
          */
         get: operations["listAssetVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/access-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who read an asset, and when the copies were deleted
+         * @description Protects the intellectual property in a user's virtual world (T3.3
+         *     item 9). Each time a testbed fetches a version of the asset, the
+         *     federation records it here. A testbed may keep its copy only while the
+         *     booking it fetched the asset for lasts; it deletes the copy when the
+         *     booking ends and reports it, which appears as `purged`. A copy still
+         *     not purged an hour after the booking ended is flagged to the federation
+         *     admins. Only the owning organisation reads this log (anyone else gets
+         *     404). Entries cannot be changed or deleted, and are kept as long as the
+         *     security framework of T2.4 requires. Newest first.
+         */
+        get: operations["listAssetAccess"];
         put?: never;
         post?: never;
         delete?: never;
@@ -540,6 +579,289 @@ export interface paths {
          * @description Deliveries stop at once; changes already being retried are dropped.
          */
         delete: operations["deleteWebhook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The shared terms of the federation
+         * @description Every term the API accepts where a free string would otherwise let
+         *     each engine use its own word: the roles of workflow steps, the events
+         *     a user injects, the events testbeds detect and the metric names in
+         *     telemetry. Terms are added, never renamed or given another meaning; a
+         *     term that should no longer be used is marked `deprecated` and still
+         *     accepted. `version` changes whenever a term is added or deprecated,
+         *     and each experiment records the version it ran with. A testbed may
+         *     send a metric that is not a term yet: it is kept in the telemetry and
+         *     the CSV but not aggregated in the results, and the conformance suite
+         *     reports it.
+         */
+        get: operations["getVocabulary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List organisations
+         * @description A `federation-admin` sees every organisation; anyone else sees only
+         *     their own, the one in `GET /auth/me`. Ordered by name.
+         */
+        get: operations["listOrganisations"];
+        put?: never;
+        /**
+         * Register an organisation
+         * @description For a `federation-admin`. Registers an organisation with the identity
+         *     provider its people sign in with, and invites its first
+         *     `organisation-admin`, who then invites everyone else. The identity
+         *     provider must be one that the security framework (T2.4) trusts. The
+         *     testbeds of an operator are linked to its organisation when they join
+         *     the catalogue, not here.
+         */
+        post: operations["createOrganisation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one organisation
+         * @description The caller's own organisation, or any organisation for a `federation-admin`; 404 otherwise.
+         */
+        get: operations["getOrganisation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the members of an organisation
+         * @description For the organisation's `organisation-admin` and for a `federation-admin`. Ordered by e-mail address.
+         */
+        get: operations["listMembers"];
+        put?: never;
+        /**
+         * Invite a person
+         * @description Needs `organisations:write`. Creates the member in status `invited`
+         *     and sends the invitation by e-mail. The person becomes `active` the
+         *     first time they sign in at the organisation's identity provider with
+         *     that address. An `organisation-admin` may give the roles `user` and
+         *     `organisation-admin`, and `testbed-operator` in an organisation that
+         *     operates testbeds; `sandbox-supervisor` and `federation-admin` are
+         *     given by a federation admin only.
+         */
+        post: operations["inviteMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member
+         * @description Needs `organisations:write`. The federation stops accepting the
+         *     member's tokens at once. What the member created (bookings,
+         *     experiments, assets) stays with the organisation.
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the roles or the status of a member
+         * @description Needs `organisations:write`. Send only the fields to change.
+         *     `suspended` keeps the member but the federation stops accepting their
+         *     tokens at once; `active` lifts the suspension. The rules on roles are
+         *     those of the invitation. An organisation always keeps at least one
+         *     active `organisation-admin`.
+         */
+        patch: operations["updateMember"];
+        trace?: never;
+    };
+    "/organisations/{organisationId}/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the service clients of an organisation
+         * @description Services that obtain tokens with `client_credentials`: testbed
+         *     adapters, CI pipelines, integrations. For the organisation's
+         *     `organisation-admin` and for a `federation-admin`. Secrets are never
+         *     returned.
+         */
+        get: operations["listServiceClients"];
+        put?: never;
+        /**
+         * Create a service client
+         * @description Needs `organisations:write`. The rules on roles are those for members.
+         *     This answer is the only time the secret is shown; to change it,
+         *     create a new client and delete the old one.
+         */
+        post: operations["createServiceClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organisations/{organisationId}/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a service client
+         * @description Needs `organisations:write`. The federation stops accepting the client's tokens at once.
+         */
+        delete: operations["deleteServiceClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-participations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List sandbox participations
+         * @description An organisation sees its own participations; a `sandbox-supervisor`
+         *     and a `federation-admin` see all of them. Newest first.
+         */
+        get: operations["listSandboxParticipations"];
+        put?: never;
+        /**
+         * Apply to test a solution in the regulatory sandbox
+         * @description Needs `sandbox:write`. The participation is created in status
+         *     `applied`; the supervisors' decision arrives as a status change of
+         *     kind `sandbox-participation`. Once it is `admitted`, bookings made
+         *     with its id in `sandboxParticipationId` belong to it.
+         */
+        post: operations["applyToSandbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-participations/{participationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one sandbox participation
+         * @description The application, the supervisors' decision, the bookings made inside it and, once closed, the exit.
+         */
+        get: operations["getSandboxParticipation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-participations/{participationId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admit or refuse an application
+         * @description For a `sandbox-supervisor`, with `sandbox:supervise`. Records the
+         *     assessment of each entry criterion and, to admit, the conditions the
+         *     organisation must respect and the end of the participation. A refusal
+         *     is final.
+         */
+        post: operations["decideSandboxParticipation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sandbox-participations/{participationId}/exit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a sandbox participation
+         * @description A supervisor closes it with outcome `completed`, assessed against the
+         *     exit criteria, or `terminated` when a condition was broken; the
+         *     organisation itself may close it with `withdrawn`. Bookings of the
+         *     participation that have not started are cancelled. Refused while one
+         *     of its experiments is running.
+         */
+        post: operations["exitSandboxParticipation"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -682,6 +1004,8 @@ export interface components {
             window: components["schemas"]["TimeWindow"];
             resources: components["schemas"]["ResourceRequest"][];
             qos?: components["schemas"]["QoSRequirement"];
+            /** @description An `admitted` sandbox participation of the caller's organisation, when the booking is a regulatory sandbox test. */
+            sandboxParticipationId?: string;
         };
         /** @enum {string} */
         BookingStatus: "pending" | "confirmed" | "rejected" | "cancelled";
@@ -694,6 +1018,8 @@ export interface components {
             qos?: components["schemas"]["QoSRequirement"];
             /** @description Convenience list of the testbeds involved. */
             testbedIds?: string[];
+            /** @description The sandbox participation the booking belongs to, if any. */
+            sandboxParticipationId?: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -719,18 +1045,138 @@ export interface components {
         WorkflowStep: {
             order: number;
             testbedId: string;
-            /** @description What this testbed does in the experiment, e.g. `run-twin`, `operate-robot`, `stream-xr`. */
+            /** @description What this testbed does in the experiment, a `step-role` term of the vocabulary, e.g. `run-twin`, `operate-robot`, `stream-xr`. */
             role: string;
             description?: string;
         };
+        /**
+         * @description The user's own scenario. The 3D content is uploaded beforehand as
+         *     assets (glTF 2.0); this object says which assets to load, where the
+         *     zones are, which stimuli to send at which time and which seed to use.
+         *     It is plain JSON checked against the vocabulary, so every testbed
+         *     reads the same scenario whatever its engine. There is no scenario file
+         *     format of its own.
+         */
         Scenario: {
             name: string;
-            /** @description 3D assets uploaded through the assets category (tranche 5). */
+            /** @description Assets to load, each at its latest `ready` version when the experiment is created unless pinned in `assetVersions`. */
             assetIds?: string[];
-            /** @description Free-form scenario parameters, interpreted by the testbeds. */
+            /** @description Pins assets of `assetIds` to a version, e.g. to repeat an earlier experiment. Keys are asset ids. */
+            assetVersions?: {
+                [key: string]: number;
+            };
+            /**
+             * @description The asset whose glTF scene frame is the scenario frame: zones,
+             *     positions in telemetry and positions in event payloads are in its
+             *     coordinates. Defaults to the first of `assetIds`.
+             */
+            siteAssetId?: string;
+            zones?: components["schemas"]["Zone"][];
+            /**
+             * @description Stimuli the federation sends at a set time, without a call to
+             *     `POST /experiments/{experimentId}/events`. The same schedule gives
+             *     the same stimuli on every run.
+             */
+            schedule?: components["schemas"]["ScheduledEvent"][];
+            /**
+             * @description Seed of every random source the testbeds use (simulated people,
+             *     sensor noise). The federation picks one when it is omitted, and
+             *     records it in the manifest.
+             */
+            seed?: number;
+            /** @description Scenario parameters the vocabulary does not cover yet, interpreted by the testbeds. */
             parameters?: {
                 [key: string]: unknown;
             };
+        };
+        /** @description An area of the site that the testbeds watch. Detected events name it in `zoneId`. */
+        Zone: {
+            id: string;
+            /**
+             * @description `restricted`: no person may enter while robots operate; entering raises an alarm. `caution`: entering raises a warning.
+             * @enum {string}
+             */
+            kind: "restricted" | "caution";
+            /** @description Corners of the area on the ground plane, in order, as `[x, z]` in metres in the scenario frame. */
+            footprint: number[][];
+            /** @description Height of the area above the ground plane. No limit when omitted. */
+            heightM?: number;
+        };
+        ScheduledEvent: components["schemas"]["ExperimentEvent"] & {
+            /** @description Seconds after the experiment started. */
+            at: number;
+        };
+        /**
+         * @description What exactly ran, so that the experiment can be repeated and its data
+         *     traced (T3.3 item 9). The vocabulary version, the seed and the asset
+         *     versions are fixed when the experiment is created; the testbed entries
+         *     are added when it starts. To repeat the experiment, send its
+         *     `scenario` with these asset versions in `assetVersions` and this
+         *     `seed`, and the same `steps`, in a booking on the same testbeds.
+         */
+        ExperimentManifest: {
+            vocabularyVersion: string;
+            seed: number;
+            assets: {
+                assetId: string;
+                version: number;
+                /** @description Hash of the file as uploaded. */
+                sha256: string;
+            }[];
+            /** @description Empty until the experiment starts. */
+            testbeds: {
+                testbedId: string;
+                engine?: components["schemas"]["Engine"];
+                engineVersion?: string;
+                /** @description Version of the testbed adapter that implements this API. */
+                adapterVersion: string;
+                /**
+                 * Format: date-time
+                 * @description Date of the conformance run that was valid when the experiment started.
+                 */
+                conformanceRunAt?: string;
+                /**
+                 * @description Metrics this testbed produces by simulation in this
+                 *     experiment (synthetic data); the others are measured on
+                 *     hardware. The report marks them.
+                 */
+                simulatedMetrics: string[];
+            }[];
+        };
+        /**
+         * @description `step-role`: what a testbed does in a workflow step. `injected-event`:
+         *     a stimulus a user sends into a running experiment. `detected-event`:
+         *     something a testbed detects and reports in telemetry. `metric`: a
+         *     value in a telemetry sample.
+         * @enum {string}
+         */
+        TermCategory: "step-role" | "injected-event" | "detected-event" | "metric";
+        Term: {
+            /** @description The string used in requests and telemetry, e.g. `stream-xr`, `zone-violation`, `latencyMs`. */
+            id: string;
+            category: components["schemas"]["TermCategory"];
+            label: string;
+            definition: string;
+            /** @description Metrics only. UCUM code, e.g. `ms`, `Hz`, `Mbit/s`, `m`, `m/s`, `{count}`. */
+            unit?: string;
+            /**
+             * @description Metrics only. `vector3` is an object with `x`, `y` and `z` in the scenario frame.
+             * @enum {string}
+             */
+            valueType?: "number" | "integer" | "vector3";
+            /** @description Injected events only. JSON Schema of the `payload` the event takes. */
+            payloadSchema?: {
+                [key: string]: unknown;
+            };
+            /** @description Still accepted, but no longer to be used. Absent means false. */
+            deprecated?: boolean;
+            /** @description IRIs of the same concept in public ontologies, where one exists. */
+            sameAs?: string[];
+        };
+        Vocabulary: {
+            /** @description Changes whenever a term is added or deprecated. */
+            version: string;
+            terms: components["schemas"]["Term"][];
         };
         ExperimentRequest: {
             bookingId: string;
@@ -754,6 +1200,7 @@ export interface components {
             stoppedAt?: string | null;
             /** @description Path of the telemetry stream while running (tranche 4). */
             telemetryStream?: string | null;
+            manifest?: components["schemas"]["ExperimentManifest"];
         };
         ExperimentList: {
             items: components["schemas"]["Experiment"][];
@@ -761,7 +1208,7 @@ export interface components {
             nextCursor: string | null;
         };
         ExperimentEvent: {
-            /** @description Event type agreed in the scenario, e.g. `obstacle`, `network-degradation`, `sensor-failure`. */
+            /** @description An `injected-event` term of the vocabulary, e.g. `obstacle`, `network-degradation`, `sensor-failure`. */
             type: string;
             testbedId?: string;
             payload?: {
@@ -776,24 +1223,33 @@ export interface components {
         };
         /** @description Something a testbed detected, as opposed to an event injected by the user. */
         TelemetryEvent: {
-            /** @description e.g. `zone-violation`, `zone-cleared`, `robot-stopped`, `anomaly`. */
+            /** @description A `detected-event` term of the vocabulary, e.g. `zone-violation`, `zone-cleared`, `robot-stopped`, `anomaly`. */
             type: string;
             /** @enum {string} */
             severity: "info" | "warning" | "alarm";
+            /** @description A zone of the scenario. */
             zoneId?: string;
             /** @description Who or what the event is about, e.g. `worker-3`, `robot-1`. */
             subject?: string;
+            /** @description The subject exists only in the simulation (synthetic data), e.g. a virtual worker in the digital twin. Absent means false. */
+            simulated?: boolean;
             message: string;
         };
         TelemetrySample: {
             /** @description Seconds since the experiment started. */
             t: number;
             testbedId: string;
-            /** @description Metric names depend on the capability; common ones are listed. */
+            /**
+             * @description Names are `metric` terms of the vocabulary, which gives their unit;
+             *     which ones a testbed sends depends on its capabilities. Common ones
+             *     are listed. Metrics the testbed simulates are listed in the
+             *     experiment manifest.
+             */
             metrics: {
                 latencyMs?: number;
                 frameRate?: number;
                 bandwidthMbps?: number;
+                /** @description Metres, in the scenario frame. */
                 robotPosition?: {
                     x?: number;
                     y?: number;
@@ -890,15 +1346,39 @@ export interface components {
             assetId: string;
             items: components["schemas"]["AssetVersion"][];
         };
+        AssetAccess: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * @description `read`: the testbed fetched the file. `purged`: the testbed reported that it deleted its copy.
+             * @enum {string}
+             */
+            action: "read" | "purged";
+            version: number;
+            testbedId: string;
+            /** @description The booking the testbed fetched the asset for. */
+            bookingId: string;
+            experimentId?: string;
+        };
+        AssetAccessList: {
+            assetId: string;
+            /** @description Newest first. */
+            items: components["schemas"]["AssetAccess"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
+        };
         /** @enum {string} */
-        Scope: "testbeds:read" | "testbeds:operate" | "bookings:write" | "experiments:write" | "telemetry:read" | "results:read" | "assets:write";
+        Scope: "testbeds:read" | "testbeds:operate" | "bookings:write" | "experiments:write" | "telemetry:read" | "results:read" | "assets:write" | "organisations:write" | "sandbox:write" | "sandbox:supervise";
         /**
-         * @description `user`: books and runs experiments for an organisation. `testbed-operator`:
-         *     manages one or more testbeds and sees their bookings. `federation-admin`:
-         *     manages the catalogue and the conformance of testbeds.
+         * @description `user`: books and runs experiments for an organisation. `organisation-admin`:
+         *     manages the members and service clients of their organisation.
+         *     `testbed-operator`: manages the testbeds of their organisation and sees
+         *     their bookings. `sandbox-supervisor`: decides on and follows regulatory
+         *     sandbox participations. `federation-admin`: manages the catalogue, the
+         *     organisations and the conformance of testbeds.
          * @enum {string}
          */
-        Role: "user" | "testbed-operator" | "federation-admin";
+        Role: "user" | "organisation-admin" | "testbed-operator" | "sandbox-supervisor" | "federation-admin";
         TokenRequest: {
             /** @enum {string} */
             grantType: "federated" | "client_credentials";
@@ -923,6 +1403,88 @@ export interface components {
             id: string;
             name: string;
             country?: string;
+            identityProvider?: components["schemas"]["IdentityProvider"];
+            /** @description Testbeds the organisation operates. Its members with role `testbed-operator` operate them. */
+            testbedIds?: string[];
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        IdentityProvider: {
+            /**
+             * Format: uri
+             * @description OpenID Connect issuer of the provider the organisation's people sign in with.
+             */
+            issuer: string;
+        };
+        OrganisationRequest: {
+            name: string;
+            country: string;
+            identityProvider: components["schemas"]["IdentityProvider"];
+            /**
+             * Format: email
+             * @description Invited with role `organisation-admin`.
+             */
+            firstAdminEmail: string;
+        };
+        OrganisationList: {
+            items: components["schemas"]["Organisation"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
+        };
+        /**
+         * @description `invited`: has not signed in yet. `active`: may sign in. `suspended`: tokens are refused until set back to `active`.
+         * @enum {string}
+         */
+        MemberStatus: "invited" | "active" | "suspended";
+        Member: {
+            /** @description Same value as `subject` in `GET /auth/me`. */
+            id: string;
+            /** Format: email */
+            email: string;
+            displayName?: string;
+            roles: components["schemas"]["Role"][];
+            status: components["schemas"]["MemberStatus"];
+            /** Format: date-time */
+            invitedAt: string;
+            /** Format: date-time */
+            lastSignInAt?: string | null;
+        };
+        MemberInvitation: {
+            /** Format: email */
+            email: string;
+            displayName?: string;
+            roles: components["schemas"]["Role"][];
+        };
+        MemberUpdate: {
+            roles?: components["schemas"]["Role"][];
+            /** @enum {string} */
+            status?: "active" | "suspended";
+        };
+        MemberList: {
+            items: components["schemas"]["Member"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
+        };
+        ServiceClient: {
+            /** @description Sent as `clientId` with the `client_credentials` grant. */
+            clientId: string;
+            name: string;
+            roles: components["schemas"]["Role"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastUsedAt?: string | null;
+        };
+        ServiceClientRequest: {
+            name: string;
+            roles: components["schemas"]["Role"][];
+        };
+        ServiceClientCreated: components["schemas"]["ServiceClient"] & {
+            /** @description Sent as `clientSecret` with the `client_credentials` grant. Shown only in this answer. */
+            clientSecret: string;
+        };
+        ServiceClientList: {
+            items: components["schemas"]["ServiceClient"][];
         };
         Principal: {
             subject: string;
@@ -932,24 +1494,25 @@ export interface components {
             organisation: components["schemas"]["Organisation"];
             roles: components["schemas"]["Role"][];
             scopes: components["schemas"]["Scope"][];
-            /** @description Testbeds this principal operates (role `testbed-operator`). */
+            /** @description Testbeds this principal operates (role `testbed-operator`), those of its organisation. */
             testbedIds?: string[];
             /** Format: date-time */
             expiresAt: string;
         };
         /** @enum {string} */
-        ResourceKind: "booking" | "experiment" | "asset";
+        ResourceKind: "booking" | "experiment" | "asset" | "sandbox-participation";
         /**
-         * @description A booking, experiment or asset moved to a new status. Named apart from
-         *     the events injected into an experiment and the events in telemetry.
+         * @description A booking, experiment, asset or sandbox participation moved to a new
+         *     status. Named apart from the events injected into an experiment and
+         *     the events in telemetry.
          */
         StatusChange: {
             /** @description Grows with time. Used as `after`, as the stream event id and to drop duplicate webhook deliveries. */
             id: string;
             kind: components["schemas"]["ResourceKind"];
-            /** @description Id of the booking (`bk-`), experiment (`ex-`) or asset (`as-`). */
+            /** @description Id of the booking (`bk-`), experiment (`ex-`), asset (`as-`) or sandbox participation (`sp-`). */
             resourceId: string;
-            /** @description New status, a BookingStatus, ExperimentStatus or AssetStatus according to `kind`. */
+            /** @description New status, a BookingStatus, ExperimentStatus, AssetStatus or SandboxStatus according to `kind`. */
             status: string;
             /** @description `null` when the resource was just created. */
             previousStatus: string | null;
@@ -984,6 +1547,90 @@ export interface components {
         };
         WebhookList: {
             items: components["schemas"]["Webhook"][];
+        };
+        /**
+         * @description `applied`: waiting for the supervisors. `admitted`: experiments may be
+         *     booked inside it. `refused`: not admitted, final. `exited`: closed,
+         *     final; `exit.outcome` says how.
+         * @enum {string}
+         */
+        SandboxStatus: "applied" | "admitted" | "refused" | "exited";
+        /**
+         * @description The frameworks named in T3.4. `sector-specific` is detailed in `plannedTests`.
+         * @enum {string}
+         */
+        RegulatoryFramework: "ai-act" | "gdpr" | "product-safety" | "sector-specific";
+        SandboxApplication: {
+            solution: {
+                name: string;
+                description: string;
+                /** @description Industrial sector, e.g. `construction`, `healthcare`. */
+                sector?: string;
+                /** @description Technology readiness level at the time of applying. */
+                trl?: number;
+            };
+            frameworks: components["schemas"]["RegulatoryFramework"][];
+            /** @description What the organisation wants to test, on which kind of testbed, and the risks it expects. */
+            plannedTests: string;
+        };
+        CriterionAssessment: {
+            /** @description Id of an entry or exit criterion of the sandbox methodology (D3.5), e.g. `entry-3`. */
+            criterionId: string;
+            met: boolean;
+            note?: string;
+        };
+        SandboxDecision: {
+            /** @enum {string} */
+            decision: "admit" | "refuse";
+            /** @description Assessment of the entry criteria. */
+            criteria: components["schemas"]["CriterionAssessment"][];
+            /** @description Conditions the organisation must respect during its tests. */
+            conditions?: string[];
+            /**
+             * Format: date-time
+             * @description Required to admit. No booking of the participation may end after it.
+             */
+            endsAt?: string;
+            note?: string;
+        };
+        SandboxExit: {
+            /**
+             * @description `completed`: assessed against the exit criteria. `withdrawn`: closed by the organisation. `terminated`: closed by the supervisors because a condition was broken.
+             * @enum {string}
+             */
+            outcome: "completed" | "withdrawn" | "terminated";
+            /** @description Assessment of the exit criteria, for `completed`. */
+            criteria?: components["schemas"]["CriterionAssessment"][];
+            /** @description What was learned, kept for the regulatory learnings and policy recommendations of the project. */
+            summary: string;
+        };
+        SandboxParticipation: components["schemas"]["SandboxApplication"] & {
+            id: string;
+            organisationId: string;
+            status: components["schemas"]["SandboxStatus"];
+            /** Format: date-time */
+            appliedAt: string;
+            /** @description Absent until the supervisors decide. */
+            decision?: components["schemas"]["SandboxDecision"] & {
+                /** Format: date-time */
+                decidedAt: string;
+                /** @description Subject of the supervisor who decided. */
+                decidedBy: string;
+            };
+            /** @description Absent until the participation is closed. */
+            exit?: components["schemas"]["SandboxExit"] & {
+                /** Format: date-time */
+                exitedAt: string;
+                /** @description Subject of the person who closed it. */
+                exitedBy: string;
+            };
+            /** @description Bookings made inside the participation. */
+            bookingIds: string[];
+        };
+        SandboxParticipationList: {
+            items: components["schemas"]["SandboxParticipation"][];
+            /** @description Send as `cursor` for the next page; `null` on the last page. */
+            nextCursor: string | null;
         };
         /** @description Error body, RFC 9457. */
         Problem: {
@@ -1027,6 +1674,39 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The caller is authenticated but its roles or scopes do not allow this. */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "https://api.viteia.example/problems/forbidden",
+                 *       "title": "Not allowed",
+                 *       "status": 403,
+                 *       "detail": "Role organisation-admin of this organisation is required."
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The change would leave the organisation without an active `organisation-admin`. */
+        LastOrganisationAdmin: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "type": "https://api.viteia.example/problems/last-organisation-admin",
+                 *       "title": "Organisation needs an admin",
+                 *       "status": 409
+                 *     }
+                 */
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         TestbedId: string;
@@ -1034,6 +1714,10 @@ export interface components {
         ExperimentId: string;
         AssetId: string;
         WebhookId: string;
+        OrganisationId: string;
+        MemberId: string;
+        ClientId: string;
+        SandboxParticipationId: string;
         /** @description Maximum number of items returned. */
         Limit: number;
         /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
@@ -1175,6 +1859,8 @@ export interface operations {
     listBookings: {
         parameters: {
             query?: {
+                /** @description Keep only the bookings made inside this sandbox participation. */
+                sandboxParticipation?: string;
                 /** @description Keep only bookings in one of these statuses. */
                 status?: components["schemas"]["BookingStatus"][];
                 /** @description Keep only bookings with resources on this testbed. */
@@ -1229,6 +1915,27 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /**
+             * @description The sandbox participation named in `sandboxParticipationId` is not
+             *     `admitted`, belongs to another organisation, or ends before the
+             *     window does.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/sandbox-not-admitted",
+                     *       "title": "Sandbox participation is not admitted",
+                     *       "status": 409,
+                     *       "detail": "sp-2027-0007 is in status applied."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The request cannot be satisfied as written. */
             422: {
                 headers: {
@@ -1387,20 +2094,12 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A step references a testbed outside the booking. */
+            /** @description A step references a testbed outside the booking, an asset is not ready, or a term is not in the vocabulary. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "type": "https://api.viteia.example/problems/step-outside-booking",
-                     *       "title": "Step references a testbed not in the booking",
-                     *       "status": 422,
-                     *       "detail": "Step 2 references tb-berlin-5g, booking bk-2027-0142 covers tb-sofia-robotics and tb-oulu-5g-xr."
-                     *     }
-                     */
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
@@ -1511,6 +2210,23 @@ export interface operations {
                      *       "type": "https://api.viteia.example/problems/not-running",
                      *       "title": "Experiment is not running",
                      *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The type is not an `injected-event` term, or the payload does not follow its schema. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/unknown-term",
+                     *       "title": "Term is not in the vocabulary",
+                     *       "status": 422,
+                     *       "detail": "boulder is not an injected-event term; use obstacle."
                      *     }
                      */
                     "application/problem+json": components["schemas"]["Problem"];
@@ -1846,6 +2562,75 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listAssetAccess: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the access log. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "assetId": "as-tunnel-entrance",
+                     *       "items": [
+                     *         {
+                     *           "at": "2027-02-03T11:01:05Z",
+                     *           "action": "purged",
+                     *           "version": 3,
+                     *           "testbedId": "tb-oulu-5g-xr",
+                     *           "bookingId": "bk-2027-0142",
+                     *           "experimentId": "ex-2027-0391"
+                     *         },
+                     *         {
+                     *           "at": "2027-02-03T11:00:40Z",
+                     *           "action": "purged",
+                     *           "version": 3,
+                     *           "testbedId": "tb-sofia-robotics",
+                     *           "bookingId": "bk-2027-0142",
+                     *           "experimentId": "ex-2027-0391"
+                     *         },
+                     *         {
+                     *           "at": "2027-02-03T09:02:45Z",
+                     *           "action": "read",
+                     *           "version": 3,
+                     *           "testbedId": "tb-oulu-5g-xr",
+                     *           "bookingId": "bk-2027-0142",
+                     *           "experimentId": "ex-2027-0391"
+                     *         },
+                     *         {
+                     *           "at": "2027-02-03T09:02:40Z",
+                     *           "action": "read",
+                     *           "version": 3,
+                     *           "testbedId": "tb-sofia-robotics",
+                     *           "bookingId": "bk-2027-0142",
+                     *           "experimentId": "ex-2027-0391"
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AssetAccessList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     issueToken: {
         parameters: {
             query?: never;
@@ -2088,6 +2873,714 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getVocabulary: {
+        parameters: {
+            query?: {
+                /** @description Keep only the terms of these categories. */
+                category?: components["schemas"]["TermCategory"][];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The vocabulary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Vocabulary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listOrganisations: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of organisations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "org-demo-construction",
+                     *           "name": "Demo construction company",
+                     *           "country": "BG",
+                     *           "identityProvider": {
+                     *             "issuer": "https://login.demo-construction.example"
+                     *           },
+                     *           "testbedIds": [],
+                     *           "createdAt": "2027-01-12T09:00:00Z"
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrganisationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Demo construction company",
+                 *       "country": "BG",
+                 *       "identityProvider": {
+                 *         "issuer": "https://login.demo-construction.example"
+                 *       },
+                 *       "firstAdminEmail": "it-admin@demo-construction.example"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OrganisationRequest"];
+            };
+        };
+        responses: {
+            /** @description The organisation. Its first admin has been invited. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organisation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The identity provider is not trusted by the federation. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/idp-not-trusted",
+                     *       "title": "Identity provider is not trusted",
+                     *       "status": 422,
+                     *       "detail": "https://login.demo-construction.example is not in the list of trusted providers."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOrganisation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organisation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organisation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: {
+                /** @description Keep only members in one of these statuses. */
+                status?: components["schemas"]["MemberStatus"][];
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "usr-2b91",
+                     *           "email": "it-admin@demo-construction.example",
+                     *           "displayName": "IT admin",
+                     *           "roles": [
+                     *             "organisation-admin"
+                     *           ],
+                     *           "status": "active",
+                     *           "invitedAt": "2027-01-12T09:00:00Z",
+                     *           "lastSignInAt": "2027-02-02T08:10:00Z"
+                     *         },
+                     *         {
+                     *           "id": "usr-c044",
+                     *           "email": "site-engineer@demo-construction.example",
+                     *           "roles": [
+                     *             "user"
+                     *           ],
+                     *           "status": "invited",
+                     *           "invitedAt": "2027-02-02T08:15:00Z",
+                     *           "lastSignInAt": null
+                     *         },
+                     *         {
+                     *           "id": "usr-7f3a",
+                     *           "email": "demo-user@demo-construction.example",
+                     *           "displayName": "Demo user",
+                     *           "roles": [
+                     *             "user"
+                     *           ],
+                     *           "status": "active",
+                     *           "invitedAt": "2027-01-12T09:30:00Z",
+                     *           "lastSignInAt": "2027-02-03T09:03:00Z"
+                     *         }
+                     *       ],
+                     *       "nextCursor": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MemberList"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    inviteMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "site-engineer@demo-construction.example",
+                 *       "roles": [
+                 *         "user"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberInvitation"];
+            };
+        };
+        responses: {
+            /** @description The member, in status `invited`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "usr-c044",
+                     *       "email": "site-engineer@demo-construction.example",
+                     *       "roles": [
+                     *         "user"
+                     *       ],
+                     *       "status": "invited",
+                     *       "invitedAt": "2027-02-02T08:15:00Z",
+                     *       "lastSignInAt": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The address is already a member of the organisation. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/already-member",
+                     *       "title": "Already a member",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["LastOrganisationAdmin"];
+        };
+    };
+    updateMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "roles": [
+                 *         "user",
+                 *         "organisation-admin"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberUpdate"];
+            };
+        };
+        responses: {
+            /** @description The member. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "usr-7f3a",
+                     *       "email": "demo-user@demo-construction.example",
+                     *       "displayName": "Demo user",
+                     *       "roles": [
+                     *         "user",
+                     *         "organisation-admin"
+                     *       ],
+                     *       "status": "active",
+                     *       "invitedAt": "2027-01-12T09:30:00Z",
+                     *       "lastSignInAt": "2027-02-03T09:03:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["LastOrganisationAdmin"];
+        };
+    };
+    listServiceClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The service clients. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "clientId": "demo-construction-ci",
+                     *           "name": "CI pipeline",
+                     *           "roles": [
+                     *             "user"
+                     *           ],
+                     *           "createdAt": "2027-01-20T10:18:00Z",
+                     *           "lastUsedAt": "2027-02-03T09:03:04Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceClientList"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createServiceClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "CI pipeline",
+                 *       "roles": [
+                 *         "user"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceClientRequest"];
+            };
+        };
+        responses: {
+            /** @description The client, with its secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "clientId": "demo-construction-ci",
+                     *       "name": "CI pipeline",
+                     *       "roles": [
+                     *         "user"
+                     *       ],
+                     *       "createdAt": "2027-01-20T10:18:00Z",
+                     *       "lastUsedAt": null,
+                     *       "clientSecret": "cs_demo_3e8b1f0c7a9d42e6b5c1d8f0a2e4c6b8"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ServiceClientCreated"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteServiceClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organisationId: components["parameters"]["OrganisationId"];
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listSandboxParticipations: {
+        parameters: {
+            query?: {
+                /** @description Keep only participations in one of these statuses. */
+                status?: components["schemas"]["SandboxStatus"][];
+                /** @description Maximum number of items returned. */
+                limit?: components["parameters"]["Limit"];
+                /** @description The `nextCursor` of the previous page, sent with the same filters. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of participations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxParticipationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    applyToSandbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "solution": {
+                 *         "name": "Tunnel inspection robot with red-zone stop",
+                 *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
+                 *         "sector": "construction",
+                 *         "trl": 6
+                 *       },
+                 *       "frameworks": [
+                 *         "ai-act",
+                 *         "product-safety"
+                 *       ],
+                 *       "plannedTests": "Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SandboxApplication"];
+            };
+        };
+        responses: {
+            /** @description The participation, in status `applied`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "sp-2027-0007",
+                     *       "organisationId": "org-demo-construction",
+                     *       "status": "applied",
+                     *       "solution": {
+                     *         "name": "Tunnel inspection robot with red-zone stop",
+                     *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
+                     *         "sector": "construction",
+                     *         "trl": 6
+                     *       },
+                     *       "frameworks": [
+                     *         "ai-act",
+                     *         "product-safety"
+                     *       ],
+                     *       "plannedTests": "Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.",
+                     *       "appliedAt": "2027-01-14T10:00:00Z",
+                     *       "bookingIds": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SandboxParticipation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getSandboxParticipation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participationId: components["parameters"]["SandboxParticipationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The participation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxParticipation"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    decideSandboxParticipation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participationId: components["parameters"]["SandboxParticipationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "decision": "admit",
+                 *       "criteria": [
+                 *         {
+                 *           "criterionId": "entry-1",
+                 *           "met": true,
+                 *           "note": "SME under the EU definition"
+                 *         },
+                 *         {
+                 *           "criterionId": "entry-2",
+                 *           "met": true,
+                 *           "note": "Solution is innovative and in scope of the AI Act"
+                 *         },
+                 *         {
+                 *           "criterionId": "entry-3",
+                 *           "met": true,
+                 *           "note": "Test plan and risk assessment provided"
+                 *         }
+                 *       ],
+                 *       "conditions": [
+                 *         "No real person in the robot's path; workers are simulated in the twin.",
+                 *         "Results shared with the supervisors before any field test."
+                 *       ],
+                 *       "endsAt": "2027-06-30T23:59:59Z"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SandboxDecision"];
+            };
+        };
+        responses: {
+            /** @description The participation, `admitted` or `refused`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxParticipation"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The participation is not in status `applied`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/invalid-transition",
+                     *       "title": "Participation has already been decided",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exitSandboxParticipation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                participationId: components["parameters"]["SandboxParticipationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "outcome": "completed",
+                 *       "criteria": [
+                 *         {
+                 *           "criterionId": "exit-1",
+                 *           "met": true,
+                 *           "note": "Red-zone stop within 2 s in all 12 runs"
+                 *         },
+                 *         {
+                 *           "criterionId": "exit-2",
+                 *           "met": true,
+                 *           "note": "Risk assessment updated with the test results"
+                 *         }
+                 *       ],
+                 *       "summary": "The robot stopped in every run where a simulated worker entered a red zone. Next step is a supervised field test."
+                 *     }
+                 */
+                "application/json": components["schemas"]["SandboxExit"];
+            };
+        };
+        responses: {
+            /** @description The participation, in status `exited`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxParticipation"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The participation is not `admitted`, or one of its experiments is running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/invalid-transition",
+                     *       "title": "Participation cannot be closed now",
+                     *       "status": 409,
+                     *       "detail": "Experiment ex-2027-0391 is running."
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     receiveStatusChange: {
