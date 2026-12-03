@@ -1709,7 +1709,7 @@ paths:
                 name: Tunnel inspection robot with red-zone stop
                 description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
                 sector: construction
-                trl: 6
+                trl: 7
               frameworks: [ai-act, product-safety]
               plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
       responses:
@@ -1727,7 +1727,7 @@ paths:
                   name: Tunnel inspection robot with red-zone stop
                   description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
                   sector: construction
-                  trl: 6
+                  trl: 7
                 frameworks: [ai-act, product-safety]
                 plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
                 appliedAt: '2027-01-14T10:00:00Z'
@@ -4078,7 +4078,7 @@ components:
           name: Tunnel inspection robot with red-zone stop
           description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
           sector: construction
-          trl: 6
+          trl: 7
         frameworks: [ai-act, product-safety]
         plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
         appliedAt: '2027-01-14T10:00:00Z'
@@ -4104,7 +4104,7 @@ components:
           name: Tunnel inspection robot with red-zone stop
           description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
           sector: construction
-          trl: 6
+          trl: 7
         frameworks: [ai-act, product-safety]
         plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
         appliedAt: '2027-01-14T10:00:00Z'
@@ -4138,7 +4138,7 @@ components:
           name: Site survey drone with scaffold check
           description: A drone that maps the site every evening and flags scaffolding that differs from the plan.
           sector: construction
-          trl: 5
+          trl: 7
         frameworks: [ai-act, gdpr]
         plannedTests: Evening survey flights over the site digital twin, then over the outdoor test area; people in the images are blurred on board.
         appliedAt: '2027-02-03T09:00:00Z'
@@ -4158,7 +4158,7 @@ components:
               name: Tunnel inspection robot with red-zone stop
               description: A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.
               sector: construction
-              trl: 6
+              trl: 7
             frameworks: [ai-act, product-safety]
             plannedTests: Red-zone stop of the robot with simulated workers in the site digital twin, then on the indoor mock-up; XR supervision over 5G.
             appliedAt: '2027-01-14T10:00:00Z'

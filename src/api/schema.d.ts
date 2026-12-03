@@ -3385,7 +3385,7 @@ export interface operations {
                  *         "name": "Tunnel inspection robot with red-zone stop",
                  *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
                  *         "sector": "construction",
-                 *         "trl": 6
+                 *         "trl": 7
                  *       },
                  *       "frameworks": [
                  *         "ai-act",
@@ -3413,7 +3413,7 @@ export interface operations {
                      *         "name": "Tunnel inspection robot with red-zone stop",
                      *         "description": "A quadruped robot that inspects tunnels and stops when a person enters a restricted zone, supervised through a digital twin.",
                      *         "sector": "construction",
-                     *         "trl": 6
+                     *         "trl": 7
                      *       },
                      *       "frameworks": [
                      *         "ai-act",
