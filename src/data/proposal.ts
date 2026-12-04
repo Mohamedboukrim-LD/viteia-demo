@@ -59,11 +59,17 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
   ],
 });
 
+/* The testbed whose virtual world the twin view (scene 3) shows. */
+export const TWIN_TESTBED_ID = "tb-sofia-robotics";
+
+/* Where TwinScene drops the boulder, in the scenario frame. One value for the
+   API payload and the view. */
+export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: -1 };
+
 export const OBSTACLE_EVENT: ExperimentEvent = {
   type: "obstacle",
-  testbedId: "tb-sofia-robotics",
-  // Where TwinScene drops the boulder, in the scenario frame.
-  payload: { position: { x: 10.5, y: 0, z: -1 }, size: "large" },
+  testbedId: TWIN_TESTBED_ID,
+  payload: { position: OBSTACLE_POSITION, size: "large" },
 };
 
 /* Where the obstacle lands, as the telemetry panel names it. Demo content:

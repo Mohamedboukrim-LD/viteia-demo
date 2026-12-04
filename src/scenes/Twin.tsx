@@ -5,7 +5,7 @@ import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
 import { TelemetryPanel } from "../components/TelemetryPanel";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
-import { OBSTACLE_EVENT, obstacleInjectedMessage } from "../data/proposal";
+import { OBSTACLE_EVENT, OBSTACLE_POSITION, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
 import { useReplay } from "../telemetry/useReplay";
@@ -143,6 +143,9 @@ export function Twin() {
             robotSpeed={running ? (sofia?.robotSpeedMs ?? 0) : 0}
             alarm={replay.alarm !== null}
             obstacle={injected.length > 0}
+            obstacleAt={OBSTACLE_POSITION}
+            testbed={nameOf(TWIN_TESTBED_ID)}
+            running={running}
           />
         </Suspense>
 

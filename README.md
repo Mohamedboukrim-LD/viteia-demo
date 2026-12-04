@@ -309,3 +309,15 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   (PDF) is required, and whether an organisation may withdraw its
   application before the supervisors decide (the API allows it for now).
 - The demo has no scene for organisations or the sandbox.
+
+## Decisions taken for the scene 3 visuals
+
+- The 3D view is built from primitives and lighting only (shadows, fog,
+  articulated robot, workers with helmet and vest, cones, barriers, tunnel
+  portal). No external models, no new dependency, nothing to download or
+  credit. A GLB model can still replace any part later.
+- The view carries a "Virtual world · <testbed>" badge: in the project the
+  view is rendered by the testbed's virtual world platform and embedded in
+  the portal, next to the telemetry the portal collects through the APIs.
+  Who renders it for UC4 is an open point for the kick-off.
+
