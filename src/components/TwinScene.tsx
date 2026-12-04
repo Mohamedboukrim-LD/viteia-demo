@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import "./TwinScene.css";
 
@@ -126,66 +126,74 @@ function TunnelEntrance() {
 }
 
 function Person({ walking, phase = 0 }: { walking: boolean; phase?: number }) {
-  const legL = useRef<THREE.Mesh>(null);
-  const legR = useRef<THREE.Mesh>(null);
-  const armL = useRef<THREE.Mesh>(null);
-  const armR = useRef<THREE.Mesh>(null);
+  // Limbs are groups pivoting at the hip or shoulder, with the mesh hanging
+  // below the pivot: the swing keeps the feet on the ground and the thighs
+  // inside the torso.
+  const legL = useRef<THREE.Group>(null);
+  const legR = useRef<THREE.Group>(null);
+  const armL = useRef<THREE.Group>(null);
+  const armR = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
     const t = walking ? clock.elapsedTime * 5 + phase : 0;
-    const s = Math.sin(t) * 0.5;
+    const s = Math.sin(t) * 0.45;
     if (legL.current) legL.current.rotation.x = s;
     if (legR.current) legR.current.rotation.x = -s;
-    if (armL.current) armL.current.rotation.x = -s * 0.8;
-    if (armR.current) armR.current.rotation.x = s * 0.8;
-    if (body.current) body.current.position.y = walking ? Math.abs(Math.sin(t)) * 0.04 : 0;
+    if (armL.current) armL.current.rotation.x = -s * 0.7;
+    if (armR.current) armR.current.rotation.x = s * 0.7;
+    if (body.current) body.current.position.y = walking ? Math.abs(Math.sin(t)) * 0.03 : 0;
   });
+  const LEG = 0.76;
+  const ARM = 0.5;
   return (
     <group ref={body}>
-      {/* legs pivot at hip */}
-      <mesh ref={legL} position={[-0.11, 0.78, 0]} castShadow>
-        <cylinderGeometry args={[0.09, 0.08, 0.78, 10]} />
-        <meshStandardMaterial color={C.trousers} />
-      </mesh>
-      <mesh ref={legR} position={[0.11, 0.78, 0]} castShadow>
-        <cylinderGeometry args={[0.09, 0.08, 0.78, 10]} />
-        <meshStandardMaterial color={C.trousers} />
-      </mesh>
-      {/* torso + vest */}
-      <mesh position={[0, 1.05, 0]} castShadow>
+      {/* legs: pivot at the hip (y = LEG), foot at y = 0 */}
+      {[[-0.11, legL], [0.11, legR]].map(([x, ref]) => (
+        <group key={String(x)} ref={ref as RefObject<THREE.Group>} position={[x as number, LEG, 0]}>
+          <mesh position={[0, -LEG / 2, 0]} castShadow>
+            <cylinderGeometry args={[0.085, 0.075, LEG, 10]} />
+            <meshStandardMaterial color={C.trousers} />
+          </mesh>
+          <mesh position={[0, -LEG + 0.04, 0.03]} castShadow>
+            <boxGeometry args={[0.14, 0.08, 0.24]} />
+            <meshStandardMaterial color="#1c1f22" />
+          </mesh>
+        </group>
+      ))}
+      {/* torso + vest, from the hip up */}
+      <mesh position={[0, LEG + 0.28, 0]} castShadow>
         <boxGeometry args={[0.46, 0.56, 0.28]} />
         <meshStandardMaterial color={C.vest} />
       </mesh>
-      <mesh position={[0, 1.08, 0]}>
+      <mesh position={[0, LEG + 0.31, 0]}>
         <boxGeometry args={[0.47, 0.07, 0.29]} />
         <meshStandardMaterial color={C.stripe} emissive={C.stripe} emissiveIntensity={0.25} />
       </mesh>
-      {/* arms */}
-      <mesh ref={armL} position={[-0.3, 1.26, 0]} castShadow>
-        <cylinderGeometry args={[0.06, 0.055, 0.5, 8]} />
-        <meshStandardMaterial color={C.vest} />
-      </mesh>
-      <mesh ref={armR} position={[0.3, 1.26, 0]} castShadow>
-        <cylinderGeometry args={[0.06, 0.055, 0.5, 8]} />
-        <meshStandardMaterial color={C.vest} />
-      </mesh>
+      {/* arms: pivot at the shoulder (top of the torso) */}
+      {[[-0.3, armL], [0.3, armR]].map(([x, ref]) => (
+        <group key={String(x)} ref={ref as RefObject<THREE.Group>} position={[x as number, LEG + 0.52, 0]}>
+          <mesh position={[0, -ARM / 2, 0]} castShadow>
+            <cylinderGeometry args={[0.06, 0.055, ARM, 8]} />
+            <meshStandardMaterial color={C.vest} />
+          </mesh>
+        </group>
+      ))}
       {/* head + helmet */}
-      <mesh position={[0, 1.5, 0]} castShadow>
+      <mesh position={[0, LEG + 0.72, 0]} castShadow>
         <sphereGeometry args={[0.15, 14, 14]} />
         <meshStandardMaterial color={C.skin} />
       </mesh>
-      <mesh position={[0, 1.55, 0]} castShadow>
+      <mesh position={[0, LEG + 0.77, 0]} castShadow>
         <sphereGeometry args={[0.18, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
         <meshStandardMaterial color={C.helmet} roughness={0.4} />
       </mesh>
-      <mesh position={[0, 1.55, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, LEG + 0.77, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.18, 0.24, 24]} />
         <meshStandardMaterial color={C.helmet} side={THREE.DoubleSide} roughness={0.4} />
       </mesh>
     </group>
   );
 }
-
 
 function Worker({ position, phase }: { position: [number, number, number]; phase: number }) {
   const ref = useRef<THREE.Group>(null);
