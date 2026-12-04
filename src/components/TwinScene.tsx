@@ -99,7 +99,7 @@ function TunnelEntrance() {
           <meshStandardMaterial color={C.rock} roughness={1} />
         </mesh>
       ))}
-      {([[4, 5.5, -6, 5.5], [8, 6, 2, 6.5], [13, 5.5, 9, 5], [12, 6.5, -8, 5.5], [3, 5, 7, 4.5]] as const).map(([x, y, z, r]) => (
+      {([[4, 5.5, -7.5, 5], [11, 6, 2, 6.5], [13, 5.5, 9, 5], [12, 6.5, -8, 5.5], [3, 5, 7, 4.5]] as const).map(([x, y, z, r]) => (
         <mesh key={`${x}${z}`} position={[x, y, z]} castShadow receiveShadow>
           <dodecahedronGeometry args={[r, 1]} />
           <meshStandardMaterial color={C.rockTop} roughness={1} flatShading />
@@ -117,17 +117,18 @@ function TunnelEntrance() {
         <ringGeometry args={[R, 4.6, 48, 1, 0, Math.PI]} />
         <meshStandardMaterial color="#b8c0c4" roughness={0.8} side={THREE.DoubleSide} />
       </mesh>
-      {/* tube: the inside of the tunnel, closed at the far end */}
-      <mesh position={[4.5, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[R, R, 10, 48, 1, true, 0, Math.PI]} />
+      {/* tube: the inside of the tunnel, as long as the camera can see, closed
+          at the far end; the rock masses above stay clear of it */}
+      <mesh position={[2.5, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[R, R, 6, 48, 1, true, 0, Math.PI]} />
         <meshStandardMaterial color={C.dark} side={THREE.BackSide} />
       </mesh>
-      <mesh position={[9.4, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
+      <mesh position={[5.4, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
         <circleGeometry args={[R, 48, 0, Math.PI]} />
         <meshBasicMaterial color="#0d1116" side={THREE.DoubleSide} />
       </mesh>
       {/* tunnel lights, under the crown */}
-      {[1.5, 4, 6.5].map((x) => (
+      {[1.2, 2.8, 4.4].map((x) => (
         <mesh key={x} position={[x, 3.5, 0]}>
           <boxGeometry args={[0.6, 0.08, 0.25]} />
           <meshStandardMaterial color="#fff2c4" emissive="#ffe08a" emissiveIntensity={1.5} />
@@ -340,13 +341,9 @@ function RedZone({ position, size, active }: { position: [number, number, number
   const ref = useRef<THREE.MeshStandardMaterial>(null);
   const [w, d] = size;
   // Built once per size: Twin re-renders this view on every replay tick.
-  const edges = useMemo(() => {
-    const plane = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
-    const e = new THREE.EdgesGeometry(plane);
-    plane.dispose();
-    return e;
-  }, [w, d]);
-  useEffect(() => () => edges.dispose(), [edges]);
+  // The edges come from a JSX child, so R3F owns and disposes them.
+  const plane = useMemo(() => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [w, d]);
+  useEffect(() => () => plane.dispose(), [plane]);
   useFrame(({ clock }) => {
     if (ref.current) ref.current.opacity = active ? 0.55 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.22;
   });
@@ -356,7 +353,8 @@ function RedZone({ position, size, active }: { position: [number, number, number
         <planeGeometry args={size} />
         <meshStandardMaterial ref={ref} color={C.zone} transparent opacity={0.22} />
       </mesh>
-      <lineSegments geometry={edges} position={[0, 0.01, 0]}>
+      <lineSegments position={[0, 0.01, 0]}>
+        <edgesGeometry args={[plane]} />
         <lineBasicMaterial color={C.zone} />
       </lineSegments>
     </group>
@@ -369,7 +367,8 @@ function Leg({ x, z, phase, moving }: { x: number; z: number; phase: number; mov
   useFrame(({ clock }) => {
     const t = moving ? clock.elapsedTime * 7 + phase : 0;
     if (hip.current) hip.current.rotation.z = Math.sin(t) * 0.45;
-    if (knee.current) knee.current.rotation.z = -0.9 + (moving ? Math.max(0, Math.cos(t)) * 0.6 : 0);
+    // The knee bends further during the swing, so the foot lifts instead of sinking into the ground.
+    if (knee.current) knee.current.rotation.z = -0.9 - (moving ? Math.max(0, Math.cos(t)) * 0.6 : 0);
   });
   return (
     <group ref={hip} position={[x, 0.62, z]}>
