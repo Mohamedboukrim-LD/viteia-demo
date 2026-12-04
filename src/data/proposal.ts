@@ -65,3 +65,10 @@ export const OBSTACLE_EVENT: ExperimentEvent = {
   // Where TwinScene drops the boulder, in the scenario frame.
   payload: { position: { x: 10.5, y: 0, z: -1 }, size: "large" },
 };
+
+/* Where the obstacle lands, as the telemetry panel names it. Demo content:
+   the API payload above carries a position, not a place name. */
+export const OBSTACLE_PLACE = "tunnel entrance";
+
+export const obstacleInjectedMessage = (eventId: string) =>
+  `Obstacle injected at the ${OBSTACLE_PLACE} (${eventId})`;

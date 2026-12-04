@@ -5,7 +5,7 @@ import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
 import { TelemetryPanel } from "../components/TelemetryPanel";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
-import { OBSTACLE_EVENT } from "../data/proposal";
+import { OBSTACLE_EVENT, obstacleInjectedMessage } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useReplay } from "../telemetry/useReplay";
 import "./Twin.css";
@@ -65,7 +65,7 @@ export function Twin() {
         if (cancelled) return;
         setInjected((list) => [
           ...list,
-          { t: replay.t, message: `Obstacle injected at ${OBSTACLE_EVENT.payload?.location} (${ack.eventId})` },
+          { t: replay.t, message: obstacleInjectedMessage(ack.eventId) },
         ]);
       })
       .catch((e: unknown) => {
