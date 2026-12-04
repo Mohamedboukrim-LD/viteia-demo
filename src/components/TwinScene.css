@@ -9,3 +9,26 @@
 }
 
 .scene3d canvas { display: block; }
+
+.scene3d__badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(31, 41, 51, 0.78);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.scene3d__live {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ce08a;
+  box-shadow: 0 0 0 3px rgba(76, 224, 138, 0.3);
+}
