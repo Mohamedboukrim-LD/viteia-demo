@@ -219,8 +219,9 @@ export interface paths {
         /**
          * Start an experiment
          * @description Asks every testbed in the workflow to start its step. Returns as soon as
-         *     the federation has accepted the request; the status moves to `running`
-         *     when all testbeds confirm, or to `failed` if one does not. Follow it
+         *     the federation has accepted the request, with the experiment in status
+         *     `starting`. The final status arrives as a status change: `running`
+         *     when all testbeds confirm, or `failed` if one does not. Follow it
          *     with the status changes (`GET /status-changes?resource=` or a webhook)
          *     instead of polling the experiment. Samples arrive on the telemetry
          *     stream (tranche 4).
@@ -269,7 +270,13 @@ export interface paths {
         put?: never;
         /**
          * Stop an experiment
-         * @description Stops every step and releases the testbeds. Results (tranche 4) become available once the status is `stopped` or `completed`, which arrives as a status change.
+         * @description Asks every testbed in the workflow to stop its step and release its
+         *     resources. Returns as soon as the federation has accepted the request,
+         *     with the experiment in status `stopping`. The final status arrives as a
+         *     status change: `stopped` when all testbeds confirm, or `failed` if one
+         *     does not. Results (tranche 4) become available once the status is
+         *     `stopped` or `completed`. Accepted while the experiment is `starting`,
+         *     `running` or `paused`; a second stop while it is `stopping` is refused.
          */
         post: operations["stopExperiment"];
         delete?: never;
@@ -1042,7 +1049,7 @@ export interface components {
             violations?: components["schemas"]["QoSViolation"][];
         };
         /** @enum {string} */
-        ExperimentStatus: "created" | "starting" | "running" | "paused" | "completed" | "stopped" | "failed";
+        ExperimentStatus: "created" | "starting" | "running" | "paused" | "stopping" | "completed" | "stopped" | "failed";
         /** @description One stage of a multi-testbed workflow. */
         WorkflowStep: {
             order: number;
@@ -1200,7 +1207,7 @@ export interface components {
             startedAt?: string | null;
             /** Format: date-time */
             stoppedAt?: string | null;
-            /** @description Path of the telemetry stream while running (tranche 4). */
+            /** @description Path of the telemetry stream (tranche 4), from `running` until the stop is confirmed; `null` otherwise. */
             telemetryStream?: string | null;
             manifest?: components["schemas"]["ExperimentManifest"];
         };
@@ -2143,7 +2150,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Start accepted. */
+            /** @description Start accepted. The experiment is `starting`. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -2249,7 +2256,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Stop accepted. */
+            /** @description Stop accepted. The experiment is `stopping`. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -2259,6 +2266,22 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            /** @description The experiment is not in status `starting`, `running` or `paused`, for instance already `stopping` or `stopped`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "https://api.viteia.example/problems/invalid-transition",
+                     *       "title": "Experiment cannot be stopped from its current status",
+                     *       "status": 409
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getTelemetry: {
@@ -2311,7 +2334,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description The experiment is still running. */
+            /** @description The experiment is not `stopped` or `completed` yet. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2320,7 +2343,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "type": "https://api.viteia.example/problems/results-not-ready",
-                     *       "title": "Results are not available while the experiment runs",
+                     *       "title": "Results are not available until the experiment is stopped or completed",
                      *       "status": 409
                      *     }
                      */
@@ -2351,7 +2374,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description The experiment is still running. */
+            /** @description The experiment is not `stopped` or `completed` yet. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2360,7 +2383,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "type": "https://api.viteia.example/problems/results-not-ready",
-                     *       "title": "Results are not available while the experiment runs",
+                     *       "title": "Results are not available until the experiment is stopped or completed",
                      *       "status": 409
                      *     }
                      */
