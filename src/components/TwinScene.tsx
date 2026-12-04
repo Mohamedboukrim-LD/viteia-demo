@@ -1,5 +1,5 @@
 import { Canvas, useFrame } from "@react-three/fiber";
-import { useMemo, useRef, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import "./TwinScene.css";
 
@@ -15,6 +15,12 @@ type Props = {
   robotSpeed: number;
   alarm: boolean;
   obstacle: boolean;
+  /** Where the injected obstacle lands, in the scenario frame (the API payload). */
+  obstacleAt: { x: number; y: number; z: number };
+  /** Name of the testbed whose virtual world this view stands in for. */
+  testbed: string;
+  /** True while the experiment runs; the badge shows a live dot only then. */
+  running: boolean;
 };
 
 const C = {
@@ -81,42 +87,48 @@ function Road() {
 }
 
 function TunnelEntrance() {
+  // The hill and the concrete face are built in pieces around a 6.4 m wide,
+  // 3.8 m high opening, so the tube and its lights are really visible.
+  const R = 3.2; // tube radius; its centre is at y = 0.6, so the crown is at 3.8
   return (
     <group position={[12, 0, 0]}>
-      {/* hillside: a low block with rounded rock masses on top, so the face
-          above the portal reads as ground, not as a wall */}
-      <mesh position={[9, 2.5, 0]} castShadow receiveShadow>
-        <boxGeometry args={[18, 5, 26]} />
-        <meshStandardMaterial color={C.rock} roughness={1} />
-      </mesh>
+      {/* hillside around the opening: left, right and above */}
+      {([[9, 2.5, 8.2, 18, 5, 9.6], [9, 2.5, -8.2, 18, 5, 9.6], [9, 4.4, 0, 18, 1.2, 6.8]] as const).map(([x, y, z, w, h, d]) => (
+        <mesh key={`${y}${z}`} position={[x, y, z]} castShadow receiveShadow>
+          <boxGeometry args={[w, h, d]} />
+          <meshStandardMaterial color={C.rock} roughness={1} />
+        </mesh>
+      ))}
       {([[4, 5.5, -6, 5.5], [8, 6, 2, 6.5], [13, 5.5, 9, 5], [12, 6.5, -8, 5.5], [3, 5, 7, 4.5]] as const).map(([x, y, z, r]) => (
         <mesh key={`${x}${z}`} position={[x, y, z]} castShadow receiveShadow>
           <dodecahedronGeometry args={[r, 1]} />
           <meshStandardMaterial color={C.rockTop} roughness={1} flatShading />
         </mesh>
       ))}
-      {/* concrete portal face */}
-      <mesh position={[-0.2, 3.2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[0.6, 6.4, 11]} />
-        <meshStandardMaterial color={C.concrete} roughness={0.9} />
+      {/* concrete portal face: two pillars and a lintel around the opening */}
+      {([[3.2, 4.35, 6.4, 2.3], [3.2, -4.35, 6.4, 2.3], [5.1, 0, 2.6, 6.4]] as const).map(([y, z, h, d]) => (
+        <mesh key={`${y}${z}`} position={[-0.2, y, z]} castShadow receiveShadow>
+          <boxGeometry args={[0.6, h, d]} />
+          <meshStandardMaterial color={C.concrete} roughness={0.9} />
+        </mesh>
+      ))}
+      {/* arch band: fills the corners between the round opening and the square gap */}
+      <mesh position={[-0.52, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <ringGeometry args={[R, 4.6, 48, 1, 0, Math.PI]} />
+        <meshStandardMaterial color="#b8c0c4" roughness={0.8} side={THREE.DoubleSide} />
       </mesh>
-      {/* arch ring */}
-      <mesh position={[-0.55, 0.6, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[3.8, 3.8, 0.5, 48, 1, false, 0, Math.PI]} />
-        <meshStandardMaterial color="#b8c0c4" roughness={0.8} />
-      </mesh>
-      {/* opening: dark tube going in */}
-      <mesh position={[4, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[3.2, 3.2, 10, 48, 1, true, 0, Math.PI]} />
+      {/* tube: the inside of the tunnel, closed at the far end */}
+      <mesh position={[4.5, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[R, R, 10, 48, 1, true, 0, Math.PI]} />
         <meshStandardMaterial color={C.dark} side={THREE.BackSide} />
       </mesh>
-      <mesh position={[-0.8, 2.1, 0]}>
-        <boxGeometry args={[0.1, 3.2, 6.4]} />
-        <meshBasicMaterial color="#0d1116" />
+      <mesh position={[9.4, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <circleGeometry args={[R, 48, 0, Math.PI]} />
+        <meshBasicMaterial color="#0d1116" side={THREE.DoubleSide} />
       </mesh>
-      {/* tunnel lights */}
+      {/* tunnel lights, under the crown */}
       {[1.5, 4, 6.5].map((x) => (
-        <mesh key={x} position={[x, 3.6, 0]}>
+        <mesh key={x} position={[x, 3.5, 0]}>
           <boxGeometry args={[0.6, 0.08, 0.25]} />
           <meshStandardMaterial color="#fff2c4" emissive="#ffe08a" emissiveIntensity={1.5} />
         </mesh>
@@ -125,7 +137,7 @@ function TunnelEntrance() {
   );
 }
 
-function Person({ walking, phase = 0 }: { walking: boolean; phase?: number }) {
+function Person({ walking, phase = 0 }: { walking: boolean | RefObject<boolean>; phase?: number }) {
   // Limbs are groups pivoting at the hip or shoulder, with the mesh hanging
   // below the pivot: the swing keeps the feet on the ground and the thighs
   // inside the torso.
@@ -135,13 +147,14 @@ function Person({ walking, phase = 0 }: { walking: boolean; phase?: number }) {
   const armR = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    const t = walking ? clock.elapsedTime * 5 + phase : 0;
+    const on = typeof walking === "boolean" ? walking : walking.current;
+    const t = on ? clock.elapsedTime * 5 + phase : 0;
     const s = Math.sin(t) * 0.45;
     if (legL.current) legL.current.rotation.x = s;
     if (legR.current) legR.current.rotation.x = -s;
     if (armL.current) armL.current.rotation.x = -s * 0.7;
     if (armR.current) armR.current.rotation.x = s * 0.7;
-    if (body.current) body.current.position.y = walking ? Math.abs(Math.sin(t)) * 0.03 : 0;
+    if (body.current) body.current.position.y = on ? Math.abs(Math.sin(t)) * 0.03 : 0;
   });
   const LEG = 0.76;
   const ARM = 0.5;
@@ -211,25 +224,29 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
   );
 }
 
+/* Walks into the red zone when the alarm starts and back out when it clears.
+   The legs move only while the body moves, and it faces where it goes
+   (Person faces +z; rotation.y = +pi/2 turns +z to +x). */
 function Intruder({ inside }: { inside: boolean }) {
   const ref = useRef<THREE.Group>(null);
-  const movingRef = useRef(false);
+  const moving = useRef(false);
   useFrame((_, delta) => {
     if (!ref.current) return;
     const targetX = inside ? 8.5 : 4.5;
     const dx = targetX - ref.current.position.x;
-    movingRef.current = Math.abs(dx) > 0.05;
+    moving.current = Math.abs(dx) > 0.05;
+    if (!moving.current) return; // keep the last heading while standing
     ref.current.position.x += dx * Math.min(1, delta * 1.2);
-    ref.current.rotation.y = dx >= 0 ? -Math.PI / 2 : Math.PI / 2;
+    ref.current.rotation.y = dx > 0 ? Math.PI / 2 : -Math.PI / 2;
   });
   return (
-    <group ref={ref} position={[4.5, 0, 2]}>
-      <Person walking={inside} phase={1.3} />
+    <group ref={ref} position={[4.5, 0, 2]} rotation={[0, Math.PI / 2, 0]}>
+      <Person walking={moving} phase={1.3} />
     </group>
   );
 }
 
-function Obstacle({ visible }: { visible: boolean }) {
+function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: number; z: number } }) {
   const ref = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
     if (!ref.current) return;
@@ -238,7 +255,7 @@ function Obstacle({ visible }: { visible: boolean }) {
     ref.current.scale.setScalar(k);
   });
   return (
-    <group ref={ref} position={[10.5, 0, -1]} scale={0}>
+    <group ref={ref} position={[at.x, at.y, at.z]} scale={0}>
       <mesh position={[0, 0.7, 0]} rotation={[0.3, 0.6, 0]} castShadow>
         <dodecahedronGeometry args={[0.9, 0]} />
         <meshStandardMaterial color="#555b60" flatShading roughness={1} />
@@ -321,6 +338,15 @@ function Barrier({ position, rotation = 0 }: { position: [number, number, number
 
 function RedZone({ position, size, active }: { position: [number, number, number]; size: [number, number]; active: boolean }) {
   const ref = useRef<THREE.MeshStandardMaterial>(null);
+  const [w, d] = size;
+  // Built once per size: Twin re-renders this view on every replay tick.
+  const edges = useMemo(() => {
+    const plane = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+    const e = new THREE.EdgesGeometry(plane);
+    plane.dispose();
+    return e;
+  }, [w, d]);
+  useEffect(() => () => edges.dispose(), [edges]);
   useFrame(({ clock }) => {
     if (ref.current) ref.current.opacity = active ? 0.55 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.22;
   });
@@ -330,8 +356,7 @@ function RedZone({ position, size, active }: { position: [number, number, number
         <planeGeometry args={size} />
         <meshStandardMaterial ref={ref} color={C.zone} transparent opacity={0.22} />
       </mesh>
-      <lineSegments position={[0, 0.01, 0]}>
-        <edgesGeometry args={[new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2)]} />
+      <lineSegments geometry={edges} position={[0, 0.01, 0]}>
         <lineBasicMaterial color={C.zone} />
       </lineSegments>
     </group>
@@ -414,12 +439,12 @@ function Camera() {
   return null;
 }
 
-export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle }: Props) {
+export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt, testbed, running }: Props) {
   const target = new THREE.Vector3(robotTarget?.x ?? -12, robotTarget?.y ?? 0, robotTarget?.z ?? 0);
   return (
     <div className="scene3d" aria-label="Digital twin of the construction site">
       <div className="scene3d__badge">
-        <span className="scene3d__live" /> Virtual world · Sofia Robotics Lab
+        {running && <span className="scene3d__live" />} Virtual world · {testbed}
       </div>
       <Canvas shadows camera={{ position: [-7, 7.5, 15], fov: 42 }} dpr={[1, 1.5]}>
         <color attach="background" args={[C.sky]} />
@@ -453,7 +478,7 @@ export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle }: Props) {
         <Worker position={[-4, 0, 4.5]} phase={0} />
         <Worker position={[2, 0, -4.5]} phase={2} />
         <Intruder inside={alarm} />
-        <Obstacle visible={obstacle} />
+        <Obstacle visible={obstacle} at={obstacleAt} />
         <Sensor position={[-8, 0, 3.8]} />
         <Sensor position={[0, 0, 3.8]} />
         <Sensor position={[8, 0, 3.8]} />

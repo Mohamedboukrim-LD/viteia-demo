@@ -133,6 +133,9 @@ export function Twin() {
             robotSpeed={running ? (sofia?.robotSpeedMs ?? 0) : 0}
             alarm={replay.alarm !== null}
             obstacle={injected.length > 0}
+            obstacleAt={OBSTACLE_EVENT.payload?.position as { x: number; y: number; z: number }}
+            testbed={nameOf(OBSTACLE_EVENT.testbedId)}
+            running={running}
           />
         </Suspense>
 
