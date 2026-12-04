@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, errorMessage, type Testbed } from "../api/client";
+import { api, ApiError, errorMessage, type Experiment, type StatusChange, type Testbed } from "../api/client";
 import { useApiLog } from "../api/log";
 import { filterTestbeds, useDemoStore } from "./demoStore";
 
@@ -130,5 +130,64 @@ describe("sign-in and catalogue", () => {
     await signingIn;
     expect(useDemoStore.getState()).toMatchObject({ signInPending: false, signInError: null });
     expect(logged()).toEqual(["POST /auth/token", "GET /auth/me"]);
+  });
+});
+
+describe("settleExperiment", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useDemoStore.getState().reset();
+  });
+
+  const experiment = (status: Experiment["status"]): Experiment => ({
+    id: "ex-1",
+    bookingId: "bk-1",
+    name: "Test",
+    status,
+    testbedIds: [],
+    steps: [],
+    createdAt: "2027-02-03T09:02:10Z",
+  });
+  const change = (id: string, status: string, previousStatus: string): StatusChange => ({
+    id,
+    kind: "experiment",
+    resourceId: "ex-1",
+    status,
+    previousStatus,
+    occurredAt: "2027-02-03T09:03:04Z",
+  });
+  const started = { items: [change("sc-1", "starting", "created"), change("sc-2", "running", "starting")] };
+
+  it("stores the experiment at once and its final status when it arrives, reading once for every caller", async () => {
+    const list = vi.spyOn(api, "listStatusChanges").mockResolvedValue(started);
+    const { settleExperiment } = useDemoStore.getState();
+    // Scene 2 starts it; scene 3 opens and joins it.
+    const first = settleExperiment(experiment("starting"));
+    expect(useDemoStore.getState().experiment?.status).toBe("starting");
+    const second = settleExperiment(experiment("starting"));
+    expect(second).toBe(first);
+    expect((await first).experiment.status).toBe("running");
+    expect(useDemoStore.getState().experiment?.status).toBe("running");
+    expect(list).toHaveBeenCalledOnce();
+  });
+
+  it("stores nothing once the demo is reset", async () => {
+    let answer!: (v: typeof started) => void;
+    vi.spyOn(api, "listStatusChanges").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pending = useDemoStore.getState().settleExperiment(experiment("starting"));
+    useDemoStore.getState().reset();
+    answer(started);
+    await pending;
+    expect(useDemoStore.getState().experiment).toBeNull();
+  });
+
+  it("does not overwrite a newer status", async () => {
+    let answer!: (v: typeof started) => void;
+    vi.spyOn(api, "listStatusChanges").mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const pending = useDemoStore.getState().settleExperiment(experiment("starting"));
+    useDemoStore.getState().setExperiment(experiment("stopped"));
+    answer(started);
+    await pending;
+    expect(useDemoStore.getState().experiment?.status).toBe("stopped");
   });
 });

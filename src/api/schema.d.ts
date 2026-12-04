@@ -1207,7 +1207,7 @@ export interface components {
             startedAt?: string | null;
             /** Format: date-time */
             stoppedAt?: string | null;
-            /** @description Path of the telemetry stream while running (tranche 4). */
+            /** @description Path of the telemetry stream (tranche 4), from `running` until the stop is confirmed; `null` otherwise. */
             telemetryStream?: string | null;
             manifest?: components["schemas"]["ExperimentManifest"];
         };

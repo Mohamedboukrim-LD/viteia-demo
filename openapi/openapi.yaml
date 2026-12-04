@@ -2673,7 +2673,7 @@ components:
           format: date-time
         telemetryStream:
           type: [string, 'null']
-          description: Path of the telemetry stream while running (tranche 4).
+          description: Path of the telemetry stream (tranche 4), from `running` until the stop is confirmed; `null` otherwise.
         manifest:
           $ref: '#/components/schemas/ExperimentManifest'
 

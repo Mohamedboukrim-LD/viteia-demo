@@ -4,6 +4,7 @@ import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
 import { apiDocsModule } from "../components/lazy";
 import { useDemoStore } from "../store/demoStore";
+import { useSettledExperiment } from "../store/useSettledExperiment";
 import "./Results.css";
 
 // Swagger UI is heavy: it is split out of the main bundle, downloaded when
@@ -42,18 +43,23 @@ export function Results() {
 
   const nameOf = (id: string) => testbeds.find((t) => t.id === id)?.name ?? id;
 
-  // GET /experiments/{id}/results on entering the scene.
+  // A stop still settling when this scene opens is followed here.
+  useSettledExperiment(setError);
+
+  // GET /experiments/{id}/results on entering the scene, once the experiment
+  // is `stopped` or `completed`: before that the API answers 409.
+  const ready = experiment?.status === "stopped" || experiment?.status === "completed";
   useEffect(() => {
     // The ref makes this run once even under StrictMode's double effect, so
     // the result must not be discarded on cleanup.
-    if (!experiment || results || requestedFor.current === experiment.id) return;
+    if (!experiment || !ready || results || requestedFor.current === experiment.id) return;
     requestedFor.current = experiment.id;
     tracked({ method: "GET", path: `/experiments/${experiment.id}/results` }, 200, () =>
       api.getResults(experiment.id),
     )
       .then((r) => setResults(r))
       .catch((e: unknown) => setError(errorMessage(e)));
-  }, [experiment, results]);
+  }, [experiment, ready, results]);
 
   // Preload the documentation, so its step shows it without a loading state.
   // A failure here is ignored: the step asks again and shows its fallback.
@@ -87,6 +93,13 @@ export function Results() {
         </header>
 
         {error && <p role="alert" className="request__error">{error}</p>}
+        {!ready && !error && (
+          <p className="placeholder">
+            {experiment.status === "stopping"
+              ? "Waiting for every testbed to confirm the stop…"
+              : `Results are available once the experiment is stopped; it is ${experiment.status}.`}
+          </p>
+        )}
 
         {results && (
           <>

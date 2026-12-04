@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type Experiment, type StatusChange } from "./client";
-import { applySettled, settle } from "./settle";
+import { applySettled, failureMessage, settle } from "./settle";
 
 const experiment = (status: Experiment["status"]): Experiment => ({
   id: "ex-1",
@@ -32,14 +32,17 @@ const HISTORY = [
 ];
 
 describe("applySettled", () => {
+  const status = (e: Experiment, changes: StatusChange[]) => applySettled(e, changes).experiment.status;
+
   it("takes the change that ends `starting`", () => {
-    const running = applySettled(experiment("starting"), HISTORY);
+    const { experiment: running, change: ended } = applySettled(experiment("starting"), HISTORY);
     expect(running.status).toBe("running");
     expect(running.telemetryStream).toBe("/experiments/ex-1/telemetry");
+    expect(ended?.id).toBe("sc-running");
   });
 
   it("takes the change that ends `stopping`", () => {
-    const stopped = applySettled({ ...experiment("stopping"), telemetryStream: "/x" }, HISTORY);
+    const { experiment: stopped } = applySettled({ ...experiment("stopping"), telemetryStream: "/x" }, HISTORY);
     expect(stopped.status).toBe("stopped");
     expect(stopped.stoppedAt).toBe("2027-02-03T09:48:30Z");
     expect(stopped.telemetryStream).toBeNull();
@@ -52,20 +55,51 @@ describe("applySettled", () => {
       change("paused", "running"),
       change("starting", "paused"),
     ];
-    expect(applySettled(experiment("starting"), resumed).status).toBe("starting");
-    expect(applySettled(experiment("starting"), [...resumed, change("failed", "starting")]).status).toBe("failed");
+    expect(status(experiment("starting"), resumed)).toBe("starting");
+    expect(status(experiment("starting"), [...resumed, change("failed", "starting")])).toBe("failed");
+  });
+
+  it("waits for the entry into the transitional status before taking a change", () => {
+    // The new `starting` is not recorded yet: the earlier cycle's end must not count.
+    const earlier = [change("starting", "created"), change("running", "starting"), change("paused", "running")];
+    expect(status(experiment("starting"), earlier.slice(1))).toBe("starting");
+    expect(status(experiment("starting"), [change("failed", "starting")])).toBe("starting");
   });
 
   it("leaves a status that is not transitional alone", () => {
-    expect(applySettled(experiment("running"), HISTORY).status).toBe("running");
+    expect(applySettled(experiment("running"), HISTORY)).toEqual({ experiment: experiment("running") });
   });
 
   it("reports `failed` when a testbed does not confirm", () => {
-    expect(applySettled(experiment("starting"), [change("failed", "starting")]).status).toBe("failed");
+    expect(status(experiment("starting"), [change("starting", "created"), change("failed", "starting")])).toBe(
+      "failed",
+    );
   });
 
   it("keeps the transitional status until the change arrives, and ignores other resources", () => {
-    expect(applySettled(experiment("stopping"), [change("stopped", "stopping", "ex-2")]).status).toBe("stopping");
+    const other = [change("stopping", "running", "ex-2"), change("stopped", "stopping", "ex-2")];
+    expect(status(experiment("stopping"), other)).toBe("stopping");
+  });
+});
+
+describe("failureMessage", () => {
+  const failed = (previousStatus: string, extra: Partial<StatusChange> = {}) =>
+    failureMessage(applySettled(experiment(previousStatus as Experiment["status"]), [
+      change(previousStatus, "running"),
+      { ...change("failed", previousStatus), ...extra },
+    ]));
+
+  it("quotes the detail of the change, for a start or a stop", () => {
+    expect(failed("starting", { detail: "Step 2 was not confirmed by tb-oulu-5g-xr within 60 s." })).toBe(
+      "Experiment ex-1 failed to start: Step 2 was not confirmed by tb-oulu-5g-xr within 60 s.",
+    );
+    expect(failed("stopping", { testbedId: "tb-oulu-5g-xr" })).toBe(
+      "Experiment ex-1 failed to stop: tb-oulu-5g-xr did not confirm its step.",
+    );
+  });
+
+  it("is null when the experiment did not fail", () => {
+    expect(failureMessage(applySettled(experiment("starting"), HISTORY))).toBeNull();
   });
 });
 
@@ -83,7 +117,7 @@ describe("settle", () => {
       .mockReturnValueOnce(page())
       .mockReturnValueOnce(page(withId(change("running", "starting"), "sc-2")));
     const running = await settle(experiment("starting"), { wait: noWait });
-    expect(running.status).toBe("running");
+    expect(running.experiment.status).toBe("running");
     expect(list.mock.calls.map(([q]) => q?.after)).toEqual([undefined, "sc-1", "sc-1"]);
   });
 
@@ -96,23 +130,32 @@ describe("settle", () => {
   });
 
   it("follows a full page at once, without waiting", async () => {
-    const full = Array.from({ length: 100 }, (_, i) => withId(change("paused", "running"), `sc-${i}`));
+    // A long history: the entry into `starting` closes the first page.
+    const full = Array.from({ length: 100 }, (_, i) =>
+      withId(i === 99 ? change("starting", "paused") : change("paused", "running"), `sc-${i}`),
+    );
+    const wait = vi.fn(noWait);
     vi.spyOn(api, "listStatusChanges")
       .mockReturnValueOnce(page(...full))
       .mockReturnValueOnce(page(withId(change("running", "starting"), "sc-100")));
-    const wait = vi.fn(noWait);
-    expect((await settle(experiment("starting"), { wait })).status).toBe("running");
+    expect((await settle(experiment("starting"), { wait })).experiment.status).toBe("running");
     expect(wait).not.toHaveBeenCalled();
   });
 
-  it("stops reading once the scene is gone", async () => {
+  it("does not read for a status that is not transitional", async () => {
+    const list = vi.spyOn(api, "listStatusChanges");
+    expect(await settle(experiment("running"))).toEqual({ experiment: experiment("running") });
+    expect(list).not.toHaveBeenCalled();
+  });
+
+  it("stops reading once cancelled", async () => {
     let gone = false;
     const list = vi.spyOn(api, "listStatusChanges").mockImplementation(() => {
       gone = true;
       return page();
     });
     const starting = experiment("starting");
-    expect(await settle(starting, { wait: noWait, isCancelled: () => gone })).toBe(starting);
+    expect(await settle(starting, { wait: noWait, isCancelled: () => gone })).toEqual({ experiment: starting });
     expect(list).toHaveBeenCalledOnce();
   });
 });

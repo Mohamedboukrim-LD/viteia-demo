@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
-import { settle } from "../api/settle";
+import { failureMessage } from "../api/settle";
 import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
 import { twinSceneModule } from "../components/lazy";
@@ -21,6 +21,7 @@ export function Request() {
   const setAsset = useDemoStore((s) => s.setAsset);
   const experiment = useDemoStore((s) => s.experiment);
   const setExperiment = useDemoStore((s) => s.setExperiment);
+  const settleExperiment = useDemoStore((s) => s.settleExperiment);
   const catalogueLoaded = useDemoStore((s) => s.testbeds.length > 0);
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const [error, setError] = useState<string | null>(null);
@@ -90,34 +91,43 @@ export function Request() {
   useEffect(() => {
     if (phase !== "starting" || !booking) return;
     let cancelled = false;
+    // Back on this scene while the start is still settling: follow it rather
+    // than create and start a second experiment on the same booking.
+    const accepted = useDemoStore.getState().experiment;
     const request = EXPERIMENT_REQUEST(booking.id, asset ? [asset.id] : []);
-    tracked({ method: "POST", path: "/experiments", request }, 201, () => api.createExperiment(request))
-      .then((created) =>
-        tracked({ method: "POST", path: `/experiments/${created.id}/start` }, 202, () =>
-          api.startExperiment(created.id),
-        ),
-      )
+    const start = accepted
+      ? Promise.resolve(accepted)
+      : tracked({ method: "POST", path: "/experiments", request }, 201, () => api.createExperiment(request)).then(
+          (created) =>
+            tracked({ method: "POST", path: `/experiments/${created.id}/start` }, 202, () =>
+              api.startExperiment(created.id),
+            ),
+        );
+    start
       .then((starting) => {
         if (cancelled) return null;
-        // 202 gives `starting`, shown at once; `running` arrives as a status change.
-        setExperiment(starting);
-        return settle(starting, { isCancelled: () => cancelled }).catch((e: unknown) => {
+        // 202 gives `starting`, stored and shown at once. The store reads on
+        // to `running` even if the next scene opens first.
+        return settleExperiment(starting).catch((e: unknown) => {
           // The start was accepted: keep the experiment rather than offer to
           // create and start a second one on the same booking.
           if (!cancelled) setError(errorMessage(e));
-          return starting;
+          return { experiment: starting };
         });
       })
       .then((settled) => {
         if (cancelled || !settled) return;
-        if (settled.status === "failed") {
+        // Also when it failed while another scene was open: no change to quote.
+        const failure =
+          failureMessage(settled) ??
+          (settled.experiment.status === "failed" ? `Experiment ${settled.experiment.id} failed to start.` : null);
+        if (failure) {
           // A failed experiment cannot be started again: offer a new one.
           setExperiment(null);
-          setError(`Experiment ${settled.id} failed to start: a testbed did not confirm its step.`);
+          setError(failure);
           setPhase("booked");
           return;
         }
-        setExperiment(settled);
         setPhase("started");
       })
       .catch((e: unknown) => {
@@ -128,7 +138,7 @@ export function Request() {
     return () => {
       cancelled = true;
     };
-  }, [phase, booking, asset, setExperiment, setPhase]);
+  }, [phase, booking, asset, settleExperiment, setExperiment, setPhase]);
 
   const onTyped = useCallback(() => {
     setRequestText(USER_REQUEST);

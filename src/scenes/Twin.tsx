@@ -1,6 +1,5 @@
 import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from "react";
 import { api, errorMessage } from "../api/client";
-import { settle } from "../api/settle";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
@@ -8,6 +7,7 @@ import { TelemetryPanel } from "../components/TelemetryPanel";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { OBSTACLE_EVENT } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
+import { useSettledExperiment } from "../store/useSettledExperiment";
 import { useReplay } from "../telemetry/useReplay";
 import "./Twin.css";
 
@@ -28,7 +28,7 @@ function TwinSceneLoading(props: TwinSceneProps) {
 
 export function Twin() {
   const experiment = useDemoStore((s) => s.experiment);
-  const setExperiment = useDemoStore((s) => s.setExperiment);
+  const settleExperiment = useDemoStore((s) => s.settleExperiment);
   const phase = useDemoStore((s) => s.twinPhase);
   const setPhase = useDemoStore((s) => s.setTwinPhase);
   const telemetry = useDemoStore((s) => s.telemetry);
@@ -41,6 +41,10 @@ export function Twin() {
   const nameOf = (id: string) => testbeds.find((t) => t.id === id)?.name ?? id;
   const running = experiment?.status === "running";
   const replay = useReplay(telemetry?.samples ?? null, running);
+
+  // `running` or `stopped` arrives as a status change, read by the store; a
+  // start still settling when this scene opens is followed here too.
+  useSettledExperiment(setError);
 
   // On entering the scene: GET /experiments/{id}/telemetry, then replay it.
   useEffect(() => {
@@ -92,21 +96,11 @@ export function Twin() {
       api.stopExperiment(experimentId),
     )
       .then((stopping) => {
-        if (cancelled) return null;
-        // 202 gives `stopping`, shown at once; `stopped` arrives as a status change.
-        setExperiment(stopping);
-        return settle(stopping, { isCancelled: () => cancelled }).catch((e: unknown) => {
-          // The stop was accepted: do not offer to stop again.
-          if (!cancelled) setError(errorMessage(e));
-          return stopping;
-        });
-      })
-      .then((settled) => {
-        if (cancelled || !settled) return;
-        setExperiment(settled);
-        if (settled.status === "failed") {
-          setError(`Experiment ${settled.id} failed to stop: a testbed did not confirm.`);
-        }
+        if (cancelled) return;
+        // 202 gives `stopping`, shown at once. The store reads on to `stopped`
+        // even if the next scene opens first; useSettledExperiment reports a
+        // failed stop. The stop was accepted: do not offer to stop again.
+        settleExperiment(stopping).catch(() => undefined);
         setPhase("stopped");
       })
       .catch((e: unknown) => {
@@ -117,7 +111,7 @@ export function Twin() {
     return () => {
       cancelled = true;
     };
-  }, [phase, experimentId, setExperiment, setPhase]);
+  }, [phase, experimentId, settleExperiment, setPhase]);
 
   if (!experiment) {
     return (
