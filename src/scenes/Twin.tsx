@@ -3,15 +3,25 @@ import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
 import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
+import { Icon } from "../components/icons";
 import { TelemetryPanel } from "../components/TelemetryPanel";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
-import { OBSTACLE_EVENT, OBSTACLE_POSITION, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
+import { PHOTOS, clock } from "../data/look";
+import { OBSTACLE_EVENT, OBSTACLE_POSITION, PROPOSAL, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
 import { useReplay } from "../telemetry/useReplay";
 import "./Twin.css";
 
 type TwinSceneProps = ComponentProps<typeof TwinSceneView>;
+
+const STATUS_LABEL: Record<string, string> = {
+  starting: "Starting",
+  running: "Running now",
+  stopping: "Stopping safely",
+  stopped: "Stopped",
+  completed: "Completed",
+};
 
 // Three.js is most of the bundle: it is split out and preloaded by scene 2.
 function TwinScene(props: TwinSceneProps) {
@@ -122,21 +132,14 @@ export function Twin() {
     );
   }
 
-  const sofia = replay.latest["tb-sofia-robotics"]?.metrics;
+  const sofia = replay.latest[TWIN_TESTBED_ID]?.metrics;
+  const names = experiment.testbedIds.map(nameOf);
+  const hours = (Date.parse(PROPOSAL.window.end) - Date.parse(PROPOSAL.window.start)) / 3_600_000;
+  const controlsOn = running && phase === "running";
 
   return (
     <div className="twin">
-      <section className="twin__main" aria-label="Experiment">
-        <header className="twin__header">
-          <div>
-            <h2 className="twin__name">{experiment.name}</h2>
-            <p className="twin__meta">
-              {experiment.id} · booking {experiment.bookingId} · {experiment.testbedIds.map(nameOf).join(" + ")}
-            </p>
-          </div>
-          <span className={`twin__status twin__status--${experiment.status}`}>{experiment.status}</span>
-        </header>
-
+      <div className="twin__view">
         <Suspense fallback={<div className="twin__loading">Loading the digital twin…</div>}>
           <TwinScene
             robotTarget={sofia?.robotPosition ?? null}
@@ -144,31 +147,71 @@ export function Twin() {
             alarm={replay.alarm !== null}
             obstacle={injected.length > 0}
             obstacleAt={OBSTACLE_POSITION}
-            testbed={nameOf(TWIN_TESTBED_ID)}
-            running={running}
           />
         </Suspense>
+      </div>
 
-        <div className="twin__controls">
-          <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!running || phase !== "running"}>
-            Inject obstacle in the tunnel
-          </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => setPhase("stopping")}
-            disabled={!running || phase !== "running"}
-          >
-            Stop the experiment
-          </button>
+      <header className="twin__head">
+        <div className="twin__card glass">
+          <p className="twin__when">
+            <span className={`twin__status twin__status--${experiment.status}`}>{STATUS_LABEL[experiment.status] ?? experiment.status}</span>
+            <span className="twin__clock">
+              {clock(replay.t)} of {hours} h
+            </span>
+          </p>
+          <h2 className="twin__name">{experiment.name}</h2>
+          <p className="twin__meta">
+            {names.join(" + ")} · <span className="twin__id">{experiment.id}</span>
+          </p>
         </div>
-        {error && <p role="alert" className="request__error">{error}</p>}
-      </section>
+        <p className="twin__legend glass">
+          {running && <span className="key key--robot" />} Virtual world · {nameOf(TWIN_TESTBED_ID)}
+        </p>
+      </header>
+
+      {/* The 3D view is the one shown; the robot camera and the VR view are drawn only */}
+      <div className="twin__views glass" aria-label="View">
+        <span className="twin__viewbtn twin__viewbtn--on">3D</span>
+        <span className="twin__viewbtn">Robot camera</span>
+        <span className="twin__viewbtn">VR</span>
+      </div>
 
       <div className="twin__side">
-        <TelemetryPanel replay={replay} injected={injected} testbedIds={experiment.testbedIds} nameOf={nameOf} />
+        <TelemetryPanel
+          replay={replay}
+          samples={telemetry?.samples ?? null}
+          injected={injected}
+          testbedNames={names}
+          running={running}
+        />
         <ApiPanel />
       </div>
+
+      <figure className="twin__camera glass">
+        <img src={PHOTOS.tunnel} alt="" />
+        <figcaption>
+          {running && <span className="twin__rec" />}
+          Robot camera{running ? " · live" : ""}
+          {sofia?.latencyMs !== undefined && <span className="twin__camlat">{sofia.latencyMs} ms</span>}
+        </figcaption>
+      </figure>
+
+      <div className="twin__controls glass">
+        <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!controlsOn}>
+          <Icon name="cone" /> Add an obstacle
+        </button>
+        <span className="btn btn--ghost">
+          <Icon name="pause" /> Pause
+        </span>
+        <button type="button" className="btn btn--danger" onClick={() => setPhase("stopping")} disabled={!controlsOn}>
+          <Icon name="stop" /> Stop safely
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="twin__error">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

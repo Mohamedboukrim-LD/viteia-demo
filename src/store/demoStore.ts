@@ -4,11 +4,10 @@ import { api, errorMessage, type Asset, type Booking, type BookingRequest, type 
 import { tracked, useApiLog } from "../api/log";
 import { isTransitional, settle, type Settled } from "../api/settle";
 
-export type Theme = "default" | "contrast";
+export type Theme = "dark" | "light";
 
 export type RequestPhase = "idle" | "typing" | "sent" | "proposed" | "booking" | "booked" | "uploading" | "starting" | "started";
 export type TwinPhase = "running" | "event" | "stopping" | "stopped";
-
 type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
@@ -26,6 +25,9 @@ type DemoState = {
   activeDomains: Domain[];
   toggleDomain: (domain: Domain) => void;
   setDomains: (domains: Domain[]) => void;
+  // The lab whose photo card is open in the catalogue.
+  selectedTestbedId: string | null;
+  setSelectedTestbedId: (id: string | null) => void;
 
   // Request scene
   requestPhase: RequestPhase;
@@ -56,12 +58,13 @@ type DemoState = {
 };
 
 const initial = {
-  theme: "default" as Theme,
+  theme: "dark" as Theme,
   principal: null as Principal | null,
   signInPending: false,
   signInError: null as string | null,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
+  selectedTestbedId: null as string | null,
   requestPhase: "idle" as RequestPhase,
   requestText: "",
   proposal: null as BookingRequest | null,
@@ -130,6 +133,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
         : [...s.activeDomains, domain],
     })),
   setDomains: (activeDomains) => set({ activeDomains }),
+  setSelectedTestbedId: (selectedTestbedId) => set({ selectedTestbedId }),
   setRequestPhase: (requestPhase) => set({ requestPhase }),
   setRequestText: (requestText) => set({ requestText }),
   setProposal: (proposal) => set({ proposal }),

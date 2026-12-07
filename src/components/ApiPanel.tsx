@@ -1,23 +1,34 @@
+import { explain } from "../api/explain";
 import type { ApiCall } from "../api/log";
 import { useApiLog } from "../api/log";
+import { Icon } from "./icons";
 import "./ApiPanel.css";
 
 function pretty(value: unknown) {
   return JSON.stringify(value, null, 2);
 }
 
+/* One call: method, path, then the status and what it did, in plain words */
 function Line({ call }: { call: ApiCall }) {
+  const what = explain(call.method, call.path);
   return (
     <p className="api__line">
       <span className={`api__method api__method--${call.method.toLowerCase()}`}>{call.method}</span>
-      <code>/v1{call.path}</code>
-      {call.response && <span className="api__status">{call.response.status}</span>}
-      {call.error && <span className="api__status api__status--error">error</span>}
-      {call.pending && <span className="api__status">…</span>}
+      <code className="api__path">/v1{call.path}</code>
+      <Icon name="arrowRight" size={14} className="api__arrow" />
+      <span className="api__what">
+        {call.response && <span className="api__status">{call.response.status}</span>}
+        {call.error && <span className="api__status api__status--error">error</span>}
+        {call.pending && <span className="api__status">…</span>}
+        {what && <span> · {what}</span>}
+      </span>
     </p>
   );
 }
 
+/* "Behind the portal": every action of the portal is an API call. Drawn as
+   the design's annotation drawer; the last call keeps its request and
+   response, as in the prototype. */
 export function ApiPanel() {
   const calls = useApiLog((s) => s.calls);
   const last = calls[calls.length - 1];
@@ -25,7 +36,10 @@ export function ApiPanel() {
 
   return (
     <section className="api" aria-label="API calls" aria-live="polite">
-      <h2 className="api__title">Behind the portal</h2>
+      <h2 className="api__title">
+        <span className="api__tag">&lt;/&gt;</span> Behind the portal
+        <Icon name="caretDown" size={16} className="api__caret" />
+      </h2>
       {!last ? (
         <p className="api__empty">Every action in the portal is an API call. It will appear here.</p>
       ) : (

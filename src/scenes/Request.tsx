@@ -4,6 +4,8 @@ import { tracked } from "../api/log";
 import { failureMessage } from "../api/settle";
 import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
+import { Chapter } from "../components/Shell";
+import { TestPlan } from "../components/TestPlan";
 import { twinSceneModule } from "../components/lazy";
 import { ASSISTANT_REPLY, EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
@@ -22,7 +24,8 @@ export function Request() {
   const experiment = useDemoStore((s) => s.experiment);
   const setExperiment = useDemoStore((s) => s.setExperiment);
   const settleExperiment = useDemoStore((s) => s.settleExperiment);
-  const catalogueLoaded = useDemoStore((s) => s.testbeds.length > 0);
+  const testbeds = useDemoStore((s) => s.testbeds);
+  const catalogueLoaded = testbeds.length > 0;
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,21 +163,36 @@ export function Request() {
   return (
     <div className="request">
       <section className="request__chat" aria-label="Assistant">
+        <header className="request__head">
+          <Chapter path="/request" />
+          <h1 className="title-xl">Tell us about your test</h1>
+        </header>
         <AssistantChat
           userText={USER_REQUEST}
           assistantReply={assistantVisible ? ASSISTANT_REPLY : null}
-          proposal={proposal}
-          booking={booking}
-          experiment={experiment}
-          bookingPending={phase === "booking"}
-          startPending={phase === "uploading" || phase === "starting"}
+          asset={asset}
           onTyped={onTyped}
-          onBook={onBook}
-          onStart={onStart}
         />
         {error && <p role="alert" className="request__error">{error}</p>}
       </section>
-      <ApiPanel />
+      <aside className="request__side">
+        {proposal ? (
+          <TestPlan
+            proposal={proposal}
+            testbeds={testbeds}
+            booking={booking}
+            experiment={experiment}
+            bookingPending={phase === "booking"}
+            startPending={phase === "uploading" || phase === "starting"}
+            uploading={phase === "uploading"}
+            onBook={onBook}
+            onStart={onStart}
+          />
+        ) : (
+          <p className="request__waiting card">Your test plan will appear here once the assistant has an answer.</p>
+        )}
+        <ApiPanel />
+      </aside>
     </div>
   );
 }

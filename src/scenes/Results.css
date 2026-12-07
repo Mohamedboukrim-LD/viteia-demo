@@ -1,93 +1,249 @@
+/* Chapter 05 · Results, as the Figma's "Validate" (direction C): the verdict
+   first, over the photo of the run, with the verified card; every number below
+   is evidence shown next to its target; then the delay during the run and
+   what happens next. */
 .results {
-  height: 100%;
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(420px, 1.1fr);
-  gap: var(--space-6);
-}
-
-.results__main {
-  display: grid;
-  gap: var(--space-6);
-  align-content: start;
-  min-height: 0;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: 16px;
+  padding: 26px 32px 24px 40px;
   overflow: auto;
 }
 
-.results__side { min-height: 0; }
-
-.results__header { display: grid; gap: var(--space-1); }
-
-.results__name {
-  margin: 0;
-  font-size: var(--text-l);
+.results__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.results__meta {
+.results__actions { display: flex; gap: 10px; }
+
+/* Verdict, photo, verified card */
+.results__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 360px;
+  gap: 16px;
+  min-height: 240px;
+}
+
+.verdict {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px 28px;
+}
+
+.verdict .badge { font-family: var(--font); font-size: 0.8125rem; letter-spacing: 0; text-transform: none; padding: 3px 12px; }
+
+.verdict__title {
   margin: 0;
-  color: var(--ink-soft);
+  font-size: 1.875rem;
+  line-height: 1.12;
+}
+
+.verdict__text { margin: 0; color: var(--ink-soft); font-size: 0.9375rem; line-height: 1.5; }
+
+/* The photo fills its cell without setting the row's height */
+.results__photo { position: relative; overflow: hidden; border-radius: var(--radius-card); }
+
+.results__photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The cobalt card: what was measured, by whom */
+.verified {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  background: var(--action);
+  color: var(--action-ink);
+}
+
+.verified__head { display: flex; align-items: center; gap: 14px; }
+
+.verified__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff;
+  color: #14302a;
+}
+
+.verified__tag {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.verified__name { display: block; font-size: 1.0625rem; font-weight: 500; line-height: 1.3; }
+
+.verified__rows { display: grid; margin: 0; }
+
+.verified__rows div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.24);
   font-size: var(--text-s);
 }
 
-.results__bigs {
+.verified__rows dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+/* Figures next to their targets */
+.results__kpis {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
 }
 
-.results__big,
-.results__conformance {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
+.kpi { display: grid; gap: 6px; padding: 16px 20px; }
+.kpi--warn { border-color: var(--warn); }
 
-.results__conformance {
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: var(--space-4);
-  border-color: var(--ok);
-}
+.kpi p { margin: 0; }
 
-.results__value {
-  font-size: var(--text-xl);
-  font-weight: 600;
+.kpi__label { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: var(--text-s); }
+
+.kpi__value {
+  font-family: var(--font-head);
+  font-size: 2.25rem;
+  font-weight: 500;
+  line-height: 1.05;
   font-variant-numeric: tabular-nums;
 }
 
-.results__value small {
-  font-size: var(--text-m);
-  font-weight: 400;
+.kpi__value small { font-family: var(--font); font-size: var(--text-s); font-weight: 400; color: var(--ink-soft); }
+
+.kpi__target {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+/* Chart and what happens next */
+.results__bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  min-height: 0;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 18px 22px;
+}
+
+.chart__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+
+.chart__title { margin: 0; font-family: var(--font); font-size: 1rem; font-weight: 500; letter-spacing: 0; }
+
+.chart__legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   color: var(--ink-soft);
 }
 
-.results__label {
+.chart__key { display: inline-block; width: 16px; margin-left: 8px; border-top: 2px solid var(--action); }
+.chart__key--other { border-top-color: var(--ink-faint); }
+.chart__key--target { border-top: 1.5px dashed var(--ink); }
+
+/* The chart takes the height left in the card, at any screen size */
+.chart .delay-chart { flex: 1 1 0; min-height: 0; height: 100%; }
+
+.chart__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
   color: var(--ink-soft);
-  font-size: var(--text-s);
+  font-size: 0.8125rem;
 }
 
-.results__table {
-  width: 100%;
-  border-collapse: collapse;
+.chart__note svg { flex: none; color: var(--warn); }
+
+.results__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.results__side .api { flex: 1 1 auto; min-height: 110px; }
+/* Here the calls only, the latest ones: the documentation comes next */
+.results__side .api__body { display: none; }
+.results__side .api__history > :not(:nth-last-child(-n + 2)) { display: none; }
+
+.next { flex: none; display: grid; gap: 12px; padding: 18px 20px; background: var(--surface-2); }
+
+.next__title { margin: 0; font-family: var(--font); font-size: 1.125rem; font-weight: 600; letter-spacing: 0; }
+
+.next__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+.next__step {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+}
+
+.next__step strong { display: block; font-weight: 500; font-size: 0.9375rem; }
+.next__step small { color: var(--ink-soft); font-size: 0.8125rem; }
+
+.next__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: var(--text-s);
+  color: var(--ink-soft);
 }
 
-.results__table caption {
-  text-align: left;
-  font-weight: 600;
-  padding: 0 0 var(--space-2);
-}
+.next__step--current { border-color: var(--action); background: var(--surface); }
+.next__step--current .next__icon { background: var(--action); color: var(--action-ink); }
 
-.results__table th,
-.results__table td {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
+/* The documentation step: a sheet over the scene */
+.results__docs {
+  position: absolute;
+  inset: 20px 24px 20px 32px;
+  z-index: 2;
+  border-radius: var(--radius-card);
+  box-shadow: 0 20px 60px rgba(20, 48, 41, 0.22);
 }
-
-.results__table th[scope="row"] { font-weight: 600; }

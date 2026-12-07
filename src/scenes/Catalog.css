@@ -1,20 +1,124 @@
-.catalog {
+/* Chapter 01 · Discover: the globe is the canvas, the rest floats over it */
+.discover {
+  position: relative;
   height: 100%;
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 320px;
-  gap: var(--space-6);
+  overflow: hidden;
+  background: var(--paper);
 }
 
-.catalog__map { min-width: 0; }
+.discover__map {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -16%;
+  width: 100%;
+}
 
-.catalog__error {
-  margin: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--signal);
-  border-radius: var(--radius);
+.discover__head {
+  position: absolute;
+  top: 34px;
+  left: 40px;
+  right: 440px;
+  display: grid;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.discover__head > * { pointer-events: auto; justify-self: start; }
+
+.discover__head .title-xl { font-size: 2.75rem; }
+
+.discover__actions {
+  position: absolute;
+  top: 32px;
+  right: 30px;
+  display: flex;
+  gap: 10px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--strong);
+  color: var(--strong-ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.discover__card {
+  position: absolute;
+  top: 92px;
+  right: 30px;
+  width: 372px;
+}
+
+.discover__bottom {
+  position: absolute;
+  left: 40px;
+  right: 460px;
+  bottom: 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.discover__tools { display: flex; align-items: center; gap: 8px; }
+
+.discover__tools .icon-btn { width: 40px; height: 40px; border-radius: 50%; }
+
+.segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+}
+
+.segmented span {
+  padding: 4px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.9375rem;
+}
+
+.segmented__on { background: var(--strong); color: var(--strong-ink); }
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-s);
+}
+
+.legend__dot {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
   background: var(--surface);
 }
 
-@media (max-width: 1100px) {
-  .catalog { grid-template-columns: 1fr; }
+.discover__request {
+  position: absolute;
+  right: 30px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 20px;
+  border-radius: var(--radius-pill);
+  font-size: 0.9375rem;
+}
+
+.catalog__error {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--signal);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--signal);
 }

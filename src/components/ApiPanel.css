@@ -1,90 +1,118 @@
+/* "Behind the portal" as the Figma's annotation drawer: a Forest Ink card
+   (light) or a raised charcoal card (dark); calls in DM Mono, each with what
+   it did in plain words. */
 .api {
-  display: grid;
-  grid-template-rows: auto auto auto auto 1fr;
-  gap: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-height: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-family: var(--font-mono);
-  font-size: var(--text-s);
+  padding: 14px 20px 18px;
+  border: 1px solid var(--drawer-line);
+  border-radius: var(--radius-card);
+  background: var(--drawer);
+  color: var(--drawer-ink);
+  font-size: 0.8125rem;
+  overflow: hidden;
 }
+
+.api > * { flex: none; }
 
 .api__title {
-  margin: 0;
-  font-family: var(--font);
-  font-size: var(--text-m);
-  font-weight: 600;
-}
-
-.api__empty {
-  margin: 0;
-  font-family: var(--font);
-  color: var(--ink-soft);
-}
-
-.api__line {
-  margin: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 8px;
+  margin: 0 0 4px;
+  font-family: var(--font);
+  font-size: var(--text-m);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.api__tag { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--drawer-soft); }
+
+.api__caret { margin-left: auto; color: var(--drawer-soft); }
+
+.api__empty { margin: 0; color: var(--drawer-soft); }
+
+.api__line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+  line-height: 1.5;
 }
 
 .api__method {
-  padding: 0 var(--space-2);
-  border-radius: var(--radius);
-  color: var(--action-ink);
-  background: var(--action);
-  font-weight: 700;
+  flex: none;
+  min-width: 4ch;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: var(--drawer-soft);
 }
 
-.api__method--delete { background: var(--signal); }
+.api__method--delete { color: var(--signal); }
 
+.api__path {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+}
+
+.api__arrow { flex: none; align-self: center; color: var(--drawer-soft); }
+
+.api__what {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--drawer-soft);
+}
+
+.api__status { font-family: var(--font-mono); color: var(--drawer-ink); }
+.api__status--error { color: var(--signal); }
+
+.api__history {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--drawer-line);
+  opacity: 0.85;
+}
+
+/* The last call's request and response, as in the prototype */
 .api__body {
   position: relative;
-  margin: 0;
-  padding: var(--space-6) var(--space-3) var(--space-3);
-  border: 1px solid var(--line);
+  flex: 1 1 auto;
+  margin: 4px 0 0;
+  padding: 30px 12px 12px;
+  border: 1px solid var(--drawer-line);
   border-radius: var(--radius);
-  background: var(--paper);
+  background: var(--drawer-inset);
+  color: var(--drawer-soft);
+  font-size: 0.75rem;
+  line-height: 1.5;
   overflow: auto;
   min-height: 0;
   white-space: pre;
 }
 
-.api__body--collapsed { max-height: 180px; flex: none; }
-
-.api__body--response { border-color: var(--ok); }
+.api__body--collapsed { flex: none; max-height: 140px; }
 
 .api__label {
   position: absolute;
-  top: var(--space-1);
-  left: var(--space-3);
-  font-family: var(--font);
-  color: var(--ink-soft);
+  top: 8px;
+  left: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--drawer-ink);
 }
 
-.api__pending {
-  margin: 0;
-  font-family: var(--font);
-  color: var(--ink-soft);
-}
-
-.api__history {
-  display: grid;
-  gap: var(--space-1);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-soft);
-}
-
-.api__history .api__method { opacity: 0.6; }
-
-.api__status {
-  margin-left: auto;
-  color: var(--ok);
-  font-weight: 700;
-}
-
-.api__status--error { color: var(--signal); }
+.api__pending { margin: 0; color: var(--drawer-soft); }

@@ -1,30 +1,73 @@
-/* Temporary design tokens. Nastya owns the final design: change values here,
-   not in components. Components only use these variables. */
+/* Design tokens from Nastya's Figma: page "Ideas", direction C "Open Lab"
+   (01 Colour, 02 Typography, 03 UI language; dark mode from "Dark mode
+   palette" and "06 Applied UI · Dark").
+   Light and dark are the same tokens in two modes. Dark is the default
+   (data-theme="dark" on <html>); the button in the catalogue switches to the
+   light, cream-paper theme and back.
+   Change values here, not in components. Components only use these variables. */
+
+@import "@fontsource/bricolage-grotesque/500.css";
+@import "@fontsource/instrument-sans/400.css";
+@import "@fontsource/instrument-sans/500.css";
+@import "@fontsource/instrument-sans/600.css";
+@import "@fontsource/dm-mono/400.css";
+@import "@fontsource/dm-mono/500.css";
 
 :root {
   color-scheme: light;
 
-  /* Palette: cool paper, slate ink, one deep teal for actions, one signal red for alarms */
-  --paper: #f2f4f6;
-  --surface: #ffffff;
-  --ink: #1f2933;
-  --ink-soft: #52606d;
-  --line: #d3dae1;
-  --map-land: #dfe5ea;
-  --map-border: #ffffff;
-  --action: #0f6a7a;
-  --action-ink: #ffffff;
-  --signal: #c8323e;
-  --ok: #2f7d4f;
-  --focus: #e0a100;
+  /* Warm paper instead of clinical white, Forest Ink instead of black.
+     Cobalt is the single interactive colour: links, focus, selection and
+     the primary action. */
+  --paper: #f4f1ea;          /* color/bg: Paper */
+  --surface: #fbfaf6;        /* color/surface: cards */
+  --surface-2: #ece7dc;      /* color/surface2: tags, insets */
+  --ink: #14302a;            /* color/text: Forest Ink */
+  --ink-soft: #4e5e57;       /* color/text2 */
+  --ink-faint: #6b7871;      /* color/text3 */
+  --line: #ddd6c7;           /* color/border */
+  --line-strong: #b9b09d;    /* color/borderStrong */
+  --map-land: #d6cebc;
+  --map-border: #f4f1ea;
+  --globe-sea: #ebe6da;
+  --globe-grid: rgba(20, 48, 42, 0.06);
+  --action: #2b44ff;         /* color/accent: Lab Cobalt */
+  --action-ink: #ffffff;     /* color/onAccent */
+  --action-soft: #e3e6ff;    /* color/accentSoft: Cobalt Mist */
+  --strong: #14302a;         /* color/primary: the Ink button */
+  --strong-ink: #f4f1ea;     /* color/onPrimary */
+  --bubble: #14302a;         /* the user's message */
+  --bubble-ink: #f4f1ea;
+  --drawer: #14302a;         /* "Behind the portal" annotation drawer */
+  --drawer-ink: #f4f1ea;
+  --drawer-soft: rgba(244, 241, 234, 0.68);
+  --drawer-line: rgba(244, 241, 234, 0.16);
+  --drawer-inset: rgba(0, 0, 0, 0.16);
+  --signal: #c23b22;         /* color/error */
+  --ok: #2e7d4f;             /* color/success */
+  --ok-soft: #dfeee3;
+  --warn: #a35a00;           /* color/warning */
+  --warn-soft: #f6e8d4;
+  --focus: #2b44ff;          /* 1 px Cobalt + 3 px Cobalt Mist halo */
+  --sidebar: #fbfaf6;        /* journey sidebar */
+  --glass: rgba(244, 241, 234, 0.72);   /* Glass / light: paper, blur 28, white edge */
+  --glass-edge: rgba(255, 255, 255, 0.75);
+  /* scene 3 background: grid paper behind the floating panels */
+  --twin-bg: #efebe3;
+  --twin-grid: rgba(20, 48, 42, 0.07);
 
-  --font: "Source Sans 3", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Bricolage Grotesque for headlines, Instrument Sans for text,
+     DM Mono for labels and data. */
+  --font: "Instrument Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-head: "Bricolage Grotesque", "Instrument Sans", "Segoe UI", sans-serif;
+  --font-mono: "DM Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 
-  --text-s: 0.875rem;
-  --text-m: 1rem;
-  --text-l: 1.25rem;
-  --text-xl: 1.75rem;
+  --text-xs: 0.75rem;        /* 12 px: C/Label, DM Mono caps +4 % */
+  --text-s: 0.875rem;        /* 14 px: C/Small */
+  --text-m: 1rem;            /* 16 px: C/Body */
+  --text-h3: 1.125rem;       /* 18 px: C/H3 */
+  --text-l: 1.875rem;        /* 30 px: C/H2 */
+  --text-xl: 2.5rem;         /* 40 px: H1 */
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -33,23 +76,52 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  --radius: 6px;
+  --radius: 14px;            /* insets, small boxes */
+  --radius-card: 20px;       /* cards 16–20 px */
+  --radius-pill: 999px;      /* pill-shaped controls */
+  --control-h: 44px;         /* buttons 44 px, inputs 48 px */
 }
 
-/* High-contrast theme, toggled from the catalogue scene */
-:root[data-theme="contrast"] {
-  --paper: #000000;
-  --surface: #0a0a0a;
-  --ink: #ffffff;
-  --ink-soft: #e6e6e6;
-  --line: #ffffff;
-  --map-land: #2b2b2b;
-  --map-border: #000000;
-  --action: #ffd500;
-  --action-ink: #000000;
-  --signal: #ff5a5a;
-  --ok: #4ce08a;
-  --focus: #00e5ff;
+/* Dark: the same tokens, second mode. Warm charcoal keeps the paper's
+   temperature; cobalt is lifted one step so it still passes on dark. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper: #101311;
+  --surface: #1a1f1b;
+  --surface-2: #222823;
+  --ink: #edeae2;
+  --ink-soft: #b3b8b0;
+  --ink-faint: #8a918a;
+  --line: #2c332e;
+  --line-strong: #46504a;
+  --map-land: #2a312b;
+  --map-border: #101311;
+  --globe-sea: #171b18;
+  --globe-grid: rgba(237, 234, 226, 0.05);
+  --action: #5b70ff;
+  --action-ink: #ffffff;
+  --action-soft: #252e66;
+  --strong: #edeae2;
+  --strong-ink: #131714;
+  --bubble: #252e66;
+  --bubble-ink: #edeae2;
+  --drawer: #1a1f1b;
+  --drawer-ink: #edeae2;
+  --drawer-soft: #b3b8b0;
+  --drawer-line: #2c332e;
+  --drawer-inset: #101311;
+  --signal: #ee6b52;
+  --ok: #5cc08a;
+  --ok-soft: rgba(92, 192, 138, 0.16);
+  --warn: #e4a04a;
+  --warn-soft: rgba(228, 160, 74, 0.16);
+  --focus: #5b70ff;
+  --sidebar: #151916;
+  --glass: rgba(26, 31, 27, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.18);
+  --twin-bg: #141815;
+  --twin-grid: rgba(237, 234, 226, 0.06);
 }
 
 @media (prefers-reduced-motion: reduce) {
