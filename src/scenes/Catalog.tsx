@@ -1,22 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
+import { EuMap } from "../components/EuMap";
+import { photoOf } from "../data/look";
 import { Icon } from "../components/icons";
 import { LabCard } from "../components/LabCard";
-import { Chapter } from "../components/Shell";
 import { TestbedFilters } from "../components/TestbedFilters";
-import { TestbedList } from "../components/TestbedList";
 import { TestbedMap } from "../components/TestbedMap";
-import { initials } from "../data/look";
-import { filterTestbeds, useDemoStore } from "../store/demoStore";
+import { filterByLatency, filterTestbeds, useDemoStore } from "../store/demoStore";
 import "./Catalog.css";
 
 /* Chapter 01 · Discover (Figma, page Ideas, direction C, screen 01). Map
    first: the globe fills the scene, the filters are a sentence over it, the
-   selected lab opens a photo card, the other labs sit in a photo strip. The
-   search, the map controls and the request count are drawn, without a
-   function; the half-moon button switches between the dark theme (default)
-   and the light one. */
+   selected lab opens a photo card; the labs are photo pins on the map. The
+   only the labs that match are on the map; the map is the 3D EU map
+   (EuMap), the flat one only without WebGL. */
 export function Catalog() {
   const navigate = useNavigate();
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
@@ -25,11 +23,25 @@ export function Catalog() {
   const selectedId = useDemoStore((s) => s.selectedTestbedId);
   const setSelectedId = useDemoStore((s) => s.setSelectedTestbedId);
   const theme = useDemoStore((s) => s.theme);
-  const setTheme = useDemoStore((s) => s.setTheme);
-  const principal = useDemoStore((s) => s.principal);
-  const visible = useMemo(() => filterTestbeds(testbeds, activeDomains), [testbeds, activeDomains]);
+  const maxLatency = useDemoStore((s) => s.maxLatency);
+  const visible = useMemo(() => filterByLatency(filterTestbeds(testbeds, activeDomains), maxLatency), [testbeds, activeDomains, maxLatency]);
   const total = testbeds.length;
   const [error, setError] = useState<string | null>(null);
+  const [flat, setFlat] = useState(false);
+  const consumeFocusOnArrival = useDemoStore((s) => s.consumeFocusOnArrival);
+  const requestLabIds = useDemoStore((s) => s.requestLabIds);
+  const toggleRequestLab = useDemoStore((s) => s.toggleRequestLab);
+  const inRequest = requestLabIds.map((id) => testbeds.find((t) => t.id === id)).filter((t) => t !== undefined);
+
+  // Arriving from "Create project": open the best match. Online labs that
+  // offer the main need (the first filter) first, then the lowest delay.
+  useEffect(() => {
+    if (!visible.length || !consumeFocusOnArrival()) return;
+    const main = activeDomains[0];
+    const rank = (t: (typeof visible)[number]) => (main && !t.domains.includes(main) ? 1000 : 0) + (t.qos.maxLatencyMs ?? 999);
+    const best = visible.filter((t) => t.status === "online").sort((a, b) => rank(a) - rank(b))[0];
+    if (best) setSelectedId(best.id);
+  }, [visible, activeDomains, consumeFocusOnArrival, setSelectedId]);
 
   // GET /testbeds, logged so scene 2's API panel shows it before the booking.
   // Runs again after a reset (R), which empties the catalogue.
@@ -40,24 +52,31 @@ export function Catalog() {
   }, [loaded, loadTestbeds]);
 
   const selected = visible.find((t) => t.id === selectedId) ?? null;
-  const others = visible.filter((t) => t.id !== selected?.id);
   const step = (by: number) => {
     if (!selected || visible.length < 2) return;
     const i = visible.indexOf(selected);
     setSelectedId(visible[(i + by + visible.length) % visible.length].id);
   };
-  const name = principal?.displayName ?? principal?.subject ?? "";
 
   return (
     <div className="discover">
-      <div className="discover__map">
-        {error ? null : (
+      {error ? null : flat ? (
+        <div className="discover__map">
           <TestbedMap testbeds={visible} highlightedId={selected?.id} onSelect={(t) => setSelectedId(t.id)} />
-        )}
-      </div>
+        </div>
+      ) : (
+        <EuMap
+          testbeds={visible}
+          highlightedId={selected?.id}
+          addedIds={requestLabIds}
+          onSelect={(t) => setSelectedId(t.id)}
+          theme={theme}
+          padding={{ top: 200, bottom: 110, left: 70, right: selected ? 440 : 90 }}
+          onFail={() => setFlat(true)}
+        />
+      )}
 
       <header className="discover__head">
-        <Chapter path="/catalog" />
         <h1 className="title-xl">Which lab do you need?</h1>
         <TestbedFilters />
         {error && (
@@ -67,51 +86,62 @@ export function Catalog() {
         )}
       </header>
 
-      <div className="discover__actions">
-        <span className="icon-btn"><Icon name="search" /></span>
-        <button
-          type="button"
-          className="icon-btn"
-          aria-pressed={theme === "light"}
-          aria-label="Light theme"
-          title="Light theme"
-          onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-        >
-          <Icon name="contrast" />
-        </button>
-        <span className="avatar" title={name}>{initials(name)}</span>
-      </div>
-
       {selected && (
         <div className="discover__card">
-          <LabCard testbed={selected} onClose={() => setSelectedId(null)} onPrev={() => step(-1)} onNext={() => step(1)} />
+          <LabCard
+            testbed={selected}
+            onClose={() => setSelectedId(null)}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+            added={requestLabIds.includes(selected.id)}
+            onToggleAdd={() => toggleRequestLab(selected.id)}
+          />
         </div>
       )}
 
-      <div className="discover__bottom">
-        <div className="discover__tools">
-          <span className="segmented glass">
-            <span className="segmented__on">Globe</span>
-            <span>Map</span>
-            <span>List</span>
+      {/* Results summary and the next step, together: how many labs match
+          (the pins on the map), then the next step, which counts the labs in the request */}
+      <div className={`discover__request glass${inRequest.length ? " discover__request--on" : ""}`} aria-live="polite">
+        {loaded && (
+          <span className="match">
+            {visible.length === 0 ? "No labs found, try another filter" : visible.length === 1 ? "1 lab found" : `${visible.length} labs found`}
           </span>
-          <span className="icon-btn glass"><Icon name="plus" /></span>
-          <span className="icon-btn glass"><Icon name="minus" /></span>
-          <span className="icon-btn glass"><Icon name="pin" /></span>
-          <span className="icon-btn glass"><Icon name="layers" /></span>
-          <p className="legend glass" aria-live="polite">
-            <span className="legend__dot" />
-            {visible.length === total ? `${total} testbeds in the federation` : `${visible.length} of ${total} testbeds match`}
-          </p>
-        </div>
-        <TestbedList testbeds={others} highlightedId={selected?.id} onSelect={(t) => setSelectedId(t.id)} />
-      </div>
-
-      <div className="discover__request glass">
-        <span>Book them as one request</span>
-        <button type="button" className="btn btn--primary" onClick={() => navigate("/request")}>
-          <Icon name="arrowRight" /> Describe your test
-        </button>
+        )}
+        {/* One blue pill: the labs in the request (each removes itself on
+            click) and the next step */}
+        <span className={`go${inRequest.length ? " go--labs" : ""}`}>
+          {inRequest.length > 0 && (
+            <span className="go__labs" role="group" aria-label="Labs in your request">
+              {inRequest.slice(0, 4).map((t) => {
+                const photo = photoOf(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className="go__lab has-tip"
+                    aria-label={`Remove ${t.name} from your request`}
+                    onClick={() => toggleRequestLab(t.id)}
+                  >
+                    <span className="go__photo">
+                      {photo ? <img src={photo} alt="" /> : <Icon name="globe" size={12} />}
+                      <span className="go__x" aria-hidden="true">
+                        <Icon name="x" size={13} />
+                      </span>
+                    </span>
+                    <span className="tooltip" aria-hidden="true">
+                      <strong>{t.name}</strong>
+                      <span>Click to remove</span>
+                    </span>
+                  </button>
+                );
+              })}
+              {inRequest.length > 4 && <span className="go__lab go__more">+{inRequest.length - 4}</span>}
+            </span>
+          )}
+          <button type="button" className="btn btn--primary go__book" onClick={() => navigate("/request")}>
+            {inRequest.length === 0 ? "Describe your test" : `Book ${inRequest.length === 1 ? "1 lab" : `${inRequest.length} labs`}`}
+          </button>
+        </span>
       </div>
     </div>
   );

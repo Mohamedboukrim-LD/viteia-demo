@@ -1,4 +1,4 @@
-/* Chapter 03 · Book: the conversation on the left, the test plan and
+/* Book: the conversation on the left, the test plan and
    "Behind the portal" on the right */
 .request {
   height: 100%;
@@ -27,6 +27,7 @@
 
 .request__side > .plan { flex: none; }
 .request__side > .api { flex: 1 1 auto; min-height: 120px; }
+.request__side > .api.api--collapsed { flex: none; min-height: 0; }
 
 .request__waiting {
   margin: 0;

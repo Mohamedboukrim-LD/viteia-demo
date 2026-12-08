@@ -11,9 +11,9 @@
   background-size: 20px 20px;
 }
 
-/* The 3D view stops at the side panels, so the robot and the tunnel are not
-   hidden under them; the grid paper shows behind the panels. */
-.twin__view { position: absolute; inset: 0 388px 0 0; }
+/* The 3D view fills the scene; the panels float over it (the picture
+   centres on the part they leave free, see TwinScene's coveredRight) */
+.twin__view { position: absolute; inset: 0; }
 
 /* Shown only if the 3D code has not finished loading */
 .twin__loading {
@@ -83,7 +83,8 @@
 
 .twin__status--running { background: var(--action); color: var(--action-ink); }
 .twin__status--starting,
-.twin__status--stopping { background: var(--warn-soft); color: var(--warn); }
+.twin__status--stopping,
+.twin__status--paused { background: var(--warn-soft); color: var(--warn); }
 
 .twin__legend {
   display: flex;
@@ -100,34 +101,10 @@
 /* "Running": a cobalt dot */
 .key--robot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--action); }
 
-/* View switch, top right */
-.twin__views {
-  position: absolute;
-  top: 24px;
-  right: 24px;
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-}
-
-.twin__viewbtn {
-  padding: 7px 16px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--text-s);
-  font-weight: 500;
-}
-
-.twin__viewbtn--on { background: var(--strong); color: var(--strong-ink); }
-
 /* Telemetry and "Behind the portal", right */
 .twin__side {
   position: absolute;
-  top: 84px;
+  top: 24px;
   right: 24px;
   bottom: 24px;
   width: 340px;
@@ -135,6 +112,15 @@
   flex-direction: column;
   gap: 12px;
   min-height: 0;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, visibility 0s linear 0s;
+}
+
+/* Folded away: slides off to the right */
+.twin__side--closed {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, visibility 0s linear 0.45s;
 }
 
 /* The telemetry keeps its full height; "Behind the portal" takes the rest */
@@ -153,6 +139,16 @@
   width: 320px;
   margin: 0;
   overflow: hidden;
+  transform-origin: 0 100%;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s linear 0s;
+}
+
+/* Hidden: shrinks into the bottom-left corner */
+.twin__camera--closed {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.85) translateY(12px);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s linear 0.4s;
 }
 
 .twin__camera img {
@@ -173,17 +169,150 @@
 .twin__rec { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
 .twin__camlat { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-soft); }
 
-/* The controls together in one pill bar, bottom centre */
+/* Simulation controls: play/pause and the actions, bottom centre */
 .twin__controls {
   position: absolute;
   bottom: 24px;
   left: calc(28px + 320px + 20px);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   padding: 6px;
   border-radius: var(--radius-pill);
 }
+
+.twin__play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--action-ink);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.twin__play:hover:not(:disabled) { transform: scale(1.06); }
+
+/* After a stop: what happened, then "Run again" */
+.twin__stopped {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  color: var(--ok);
+  font-size: var(--text-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* View tools after the actions: details on/off, full screen */
+.twin__sep { align-self: stretch; width: 1px; margin: 8px 2px; background: var(--line); }
+
+.twin__tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.twin__tool:hover { background: var(--surface-2); color: var(--ink); }
+.twin__tool--on { background: var(--action-soft); color: var(--action); }
+.twin__tool--on:hover { background: var(--action-soft); color: var(--action); filter: brightness(1.1); }
+.twin__tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Details folded and an alarm on: a pulsing amber dot on the button */
+.twin__alert-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--warn);
+  animation: alert-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 50%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 0%, transparent); }
+}
+.twin__play:disabled { opacity: 0.4; cursor: default; }
+
+/* Scenario timeline, in the title card */
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.timeline__track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.timeline__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--action);
+  transition: width 0.1s linear;
+}
+
+.timeline__head {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--action) 20%, transparent);
+  transition: left 0.1s linear;
+}
+
+/* Events on the timeline: alarm amber, others quiet, an added obstacle in ink */
+.timeline__mark {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 14px;
+  margin: -7px 0 0 -2px;
+  border-radius: 2px;
+  background: var(--ink-faint);
+}
+
+/* A wider invisible target, so the thin mark is easy to hover */
+.timeline__mark::before { content: ""; position: absolute; inset: -6px -5px; }
+
+.timeline__mark--alarm { background: var(--warn); }
+.timeline__mark--obstacle { background: var(--ink); }
+
+.timeline__time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline__time span { color: var(--ink-faint); }
 
 .twin__error {
   position: absolute;

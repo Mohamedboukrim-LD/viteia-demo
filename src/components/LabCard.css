@@ -16,7 +16,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(10, 20, 16, 0.72) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(10, 16, 30, 0.72) 100%);
   pointer-events: none;
 }
 
@@ -29,7 +29,7 @@
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.92);
-  color: #14302a;
+  color: #0f1f3d;
   cursor: pointer;
 }
 
@@ -72,16 +72,17 @@
 
 .lab__tags { display: flex; flex-wrap: wrap; gap: 6px; }
 
-/* Cobalt panel */
+/* Quiet inset panel: secondary surface, ink text */
 .lab__panel {
   display: grid;
   gap: 4px;
   padding: 16px 18px 18px;
-  background: var(--action);
-  color: var(--action-ink);
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface-2));
+  color: var(--ink);
 }
 
 .lab__slot { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-weight: 500; }
+.lab__slot svg { color: var(--ink-soft); }
 
 .lab__panel dl { margin: 0; display: grid; }
 
@@ -89,21 +90,61 @@
   display: flex;
   justify-content: space-between;
   padding: 7px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  border-top: 1px solid var(--line);
   font-size: var(--text-s);
+  color: var(--ink-soft);
 }
 
-.lab__panel dd { margin: 0; font-family: var(--font-mono); font-size: 0.8125rem; }
+.lab__panel dd { margin: 0; color: var(--ink); font-family: var(--font-mono); font-size: 0.8125rem; }
 
 .lab__add {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
   min-height: 44px;
   margin-top: 8px;
+  border: 1.5px solid transparent;
   border-radius: var(--radius-pill);
-  background: #ffffff;
-  color: #2b44ff;
+  background: var(--action);
+  color: var(--action-ink);
+  font: inherit;
   font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.2s var(--ease);
 }
+
+.lab__add:hover:not(:disabled) { transform: translateY(-1px); }
+.lab__add:active:not(:disabled) { transform: scale(0.98); }
+.lab__add:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.lab__add:disabled { opacity: 0.6; cursor: default; }
+
+/* Added: the button empties to an outline and shows a check; on hover it
+   offers to take the lab out again */
+.lab__add--on {
+  border-color: var(--action);
+  background: transparent;
+  color: var(--action);
+  animation: lab-added 0.45s var(--ease);
+}
+
+.lab__add-done, .lab__add-undo { display: inline-flex; align-items: center; gap: 8px; }
+.lab__add-undo { position: absolute; opacity: 0; }
+.lab__add--on:hover .lab__add-done { opacity: 0; }
+.lab__add--on:hover .lab__add-undo { opacity: 1; }
+
+@keyframes lab-added {
+  0% { transform: scale(0.96); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+/* Dark: panel reads as quiet inset, button keeps ice-blue accent */
+:root[data-theme="dark"] .lab__panel { background: color-mix(in srgb, #000 18%, var(--surface-2)); color: var(--ink); }
+:root[data-theme="dark"] .lab__panel dl div { border-top-color: var(--line); color: var(--ink-soft); }
+:root[data-theme="dark"] .lab__panel dd { color: var(--ink); }
+:root[data-theme="dark"] .lab__add { background: var(--action); color: var(--action-ink); }
+:root[data-theme="dark"] .lab__add--on { border-color: var(--action); background: transparent; color: var(--action); }

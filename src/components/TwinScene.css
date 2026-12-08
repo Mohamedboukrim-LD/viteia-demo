@@ -8,3 +8,33 @@
 }
 
 .scene3d canvas { display: block; }
+
+/* Floating labels in the simulation */
+.sim-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12px/1.2 var(--font);
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -8px rgba(15, 31, 61, 0.45);
+  user-select: none;
+}
+
+.sim-tag--robot { background: var(--action); color: var(--action-ink); font-family: var(--font-mono); font-size: 11px; }
+
+.sim-tag--alert {
+  background: var(--warn);
+  color: var(--surface);
+  animation: sim-tag-alert 1s ease-in-out infinite;
+}
+
+@keyframes sim-tag-alert {
+  50% { transform: scale(1.06); }
+}
+
+:root[data-theme="dark"] .sim-tag { box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.8); }
+:root[data-theme="dark"] .sim-tag--alert { color: #111214; }

@@ -10,6 +10,7 @@ type Props = {
   assistantReply: string | null;
   asset: Asset | null;
   onTyped: () => void;
+  onSubmit: (text: string) => void;
 };
 
 /* Types a text one character at a time, so the recording shows the
@@ -43,10 +44,11 @@ const SUGGESTIONS = ["Can I add a second robot?", "What if it rains?", "How is m
    on the right, the answer in plain words beside the assistant's mark, the
    site model as an attachment once uploaded (POST /assets). The test plan
    itself is in the card beside the conversation. */
-export function AssistantChat({ userText, assistantReply, asset, onTyped }: Props) {
+export function AssistantChat({ userText, assistantReply, asset, onTyped, onSubmit }: Props) {
   const phase = useDemoStore((s) => s.requestPhase);
   const typedUser = useTyped(phase === "typing" ? userText : "");
   const typedReply = useTyped(assistantReply ?? "");
+  const [draft, setDraft] = useState("");
 
   // When the request has been fully typed into the box, "send" it.
   useEffect(() => {
@@ -54,6 +56,16 @@ export function AssistantChat({ userText, assistantReply, asset, onTyped }: Prop
   }, [phase, typedUser.done, onTyped]);
 
   const sent = phase !== "idle" && phase !== "typing";
+  const editable = phase === "idle";
+  const inputValue = editable ? draft : phase === "typing" ? typedUser.shown : "";
+  const canSend = editable && draft.trim().length > 0;
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    onSubmit(text);
+    setDraft("");
+  };
 
   return (
     <div className="chat">
@@ -87,16 +99,17 @@ export function AssistantChat({ userText, assistantReply, asset, onTyped }: Prop
         )}
       </div>
 
-      <form className="chat__input" onSubmit={(e) => e.preventDefault()}>
+      <form className="chat__input" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <input
           type="text"
           aria-label="Describe what you want to test"
           placeholder="Ask anything, or describe a change…"
-          value={phase === "typing" ? typedUser.shown : ""}
-          readOnly
+          value={inputValue}
+          readOnly={!editable}
+          onChange={(e) => setDraft(e.target.value)}
         />
         <Icon name="paperclip" className="chat__clip" />
-        <button type="submit" className="btn btn--ink" disabled>
+        <button type="submit" className="btn btn--ink" disabled={!canSend}>
           <Icon name="send" /> Send
         </button>
       </form>

@@ -87,6 +87,12 @@
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--surface);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chat__input:focus-within {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 24%, transparent);
 }
 
 .chat__input input {
@@ -94,6 +100,7 @@
   min-width: 0;
   border: 0;
   background: transparent;
+  color: var(--ink);
 }
 
 .chat__input input:focus-visible { box-shadow: none; outline: none; }

@@ -1,6 +1,6 @@
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { BrandMark } from "../components/BrandMark";
-import { Globe } from "../components/Globe";
 import { EuFlag, Icon, type IconName } from "../components/icons";
 import { enterAfterSignIn } from "../director/steps";
 import { useDemoStore } from "../store/demoStore";
@@ -24,81 +24,84 @@ export function SignIn() {
   const navigate = useNavigate();
   const pending = useDemoStore((s) => s.signInPending);
   const error = useDemoStore((s) => s.signInError);
+  const video = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const v = video.current;
+    if (v && window.matchMedia("(prefers-reduced-motion: reduce)").matches) v.pause();
+  }, []);
 
   return (
     <div className="signin">
-      <section className="signin__hero" aria-label="VITEIA">
-        <div className="signin__map">
-          <Globe variant="cobalt" width={640} height={980} center={[12, 52]} scale={980} />
-        </div>
+      {/* Background: a robot arm handling a wafer in a clean room (Pexels,
+          free licence), slowed down, desaturated and veiled so it reads as
+          atmosphere, not content. Paused when reduced motion is on. */}
+      <div className="signin__video" aria-hidden="true">
+        <video ref={video} src="/video/lab-robot.mp4" poster="/video/lab-robot-poster.jpg" autoPlay muted loop playsInline preload="auto" />
+      </div>
+
+      <header className="signin__top">
         <span className="signin__brand">
           <BrandMark size={34} />
           Viteia
         </span>
-        <div className="signin__pitch">
-          <h2>Europe's virtual-world testbeds, booked as one lab.</h2>
-          <p>Robots, 5G, XR and digital twins from 22 partners — discover, book, test and validate in one place.</p>
-          <dl className="signin__stats">
-            <div><dt>10</dt><dd>testbeds</dd></div>
-            <div><dt>22</dt><dd>partners</dd></div>
-            <div><dt>11</dt><dd>countries</dd></div>
-          </dl>
-          <p className="signin__eu">
-            <EuFlag />
-            <span>
-              Funded by the European Union
-              <small>Digital Europe Programme · 22 partners in 11 countries</small>
-            </span>
-          </p>
+        <span className="signin__tools">
+          <span className="signin__tool"><Icon name="question" size={16} /> Help</span>
+          <span className="signin__tool signin__tool--lang" title="Language">
+            <Icon name="translate" size={16} /> English <Icon name="caretDown" size={12} />
+          </span>
+        </span>
+      </header>
+
+      <section className="signin__card" aria-labelledby="signin-title">
+        <h1 id="signin-title" className="signin__title">Log in to Viteia</h1>
+        <p className="signin__lead">Use your European digital identity — no new password needed.</p>
+        <div className="signin__providers">
+          {PROVIDERS.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className="provider"
+              onClick={() => enterAfterSignIn(navigate)}
+              disabled={pending}
+            >
+              <span className="provider__icon">{p.icon === "eu" ? <EuFlag width={30} /> : <Icon name={p.icon} />}</span>
+              <span className="provider__text">
+                <strong>{p.label}</strong>
+                <small>{p.detail}</small>
+              </span>
+              <Icon name="caretRight" />
+            </button>
+          ))}
         </div>
+        <p className="signin__gdpr">
+          <span className="signin__gdpr-icon"><Icon name="shield" size={18} /></span>
+          <span>Viteia only receives your name, email and organisation from your identity provider <strong>(GDPR)</strong>.</span>
+        </p>
+        {pending && <p className="signin__pending" role="status">Signing in…</p>}
+        {error && (
+          <p role="alert" className="signin__error">
+            {error}
+          </p>
+        )}
       </section>
 
-      <section className="signin__side" aria-labelledby="signin-title">
-        <div className="signin__top">
-          <span className="signin__help"><Icon name="question" /> Need help?</span>
-          <span className="signin__lang"><Icon name="translate" /> English <small>EN</small> <Icon name="caretDown" size={14} /></span>
-        </div>
-
-        <div className="signin__card">
-          <h1 id="signin-title" className="signin__title">Log in to Viteia</h1>
-          <p className="signin__lead">Use your European digital identity — no new password needed.</p>
-          <div className="signin__providers">
-            {PROVIDERS.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                className="provider"
-                onClick={() => enterAfterSignIn(navigate)}
-                disabled={pending}
-              >
-                <span className="provider__icon">{p.icon === "eu" ? <EuFlag width={30} /> : <Icon name={p.icon} />}</span>
-                <span className="provider__text">
-                  <strong>{p.label}</strong>
-                  <small>{p.detail}</small>
-                </span>
-                <Icon name="caretRight" />
-              </button>
-            ))}
-          </div>
-          <p className="signin__gdpr">
-            <Icon name="shield" size={16} />
-            Viteia only receives your name, email and organisation from your identity provider (GDPR).
-          </p>
-          {pending && <p className="signin__pending" role="status">Signing in…</p>}
-          {error && (
-            <p role="alert" className="signin__error">
-              {error}
-            </p>
-          )}
-        </div>
-
-        <footer className="signin__foot">
-          <span>© 2027 VITEIA consortium · Grant 101330640</span>
+      <footer className="signin__foot">
+        {/* EU acknowledgement: emblem on the left of the text, as the EU
+            visibility guidelines ask */}
+        <p className="signin__eu">
+          <EuFlag width={36} />
+          <span>
+            Funded by the European Union
+            <small>© 2027 VITEIA consortium · Grant 101330640</small>
+          </span>
+        </p>
+        <nav className="signin__links" aria-label="Legal">
           <span>Privacy</span>
           <span>Terms</span>
           <span>Accessibility</span>
-        </footer>
-      </section>
+        </nav>
+      </footer>
     </div>
   );
 }

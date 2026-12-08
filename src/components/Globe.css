@@ -16,3 +16,9 @@
 .globe--cobalt .globe__sphere { fill: rgba(255, 255, 255, 0.04); }
 .globe--cobalt .globe__graticule { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 0.6; }
 .globe--cobalt .globe__land { fill: rgba(255, 255, 255, 0.16); stroke: rgba(43, 68, 255, 0.9); stroke-width: 0.7; }
+
+/* Dark: Ice land on graphite */
+:root[data-theme="dark"] .globe--cobalt .globe__sphere { fill: rgba(191, 223, 245, 0.025); }
+:root[data-theme="dark"] .globe--cobalt .globe__graticule { stroke: rgba(191, 223, 245, 0.06); }
+:root[data-theme="dark"] .globe--cobalt .globe__land { fill: rgba(191, 223, 245, 0.10); stroke: #16181b; }
+:root[data-theme="dark"] .globe--quiet .globe__land { fill: rgba(191, 223, 245, 0.07); }

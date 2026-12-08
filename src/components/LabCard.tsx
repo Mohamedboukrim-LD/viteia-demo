@@ -1,5 +1,5 @@
 import type { Testbed } from "../api/client";
-import { DOMAIN_SHORT, countryName, headline, photoOf, slot } from "../data/look";
+import { DOMAIN_SHORT, headline, photoOf, slot } from "../data/look";
 import { PROPOSAL } from "../data/proposal";
 import { Icon } from "./icons";
 import "./LabCard.css";
@@ -9,6 +9,8 @@ type Props = {
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
+  added: boolean;
+  onToggleAdd: () => void;
 };
 
 const STATUS: Record<Testbed["status"], { text: string; tone: string }> = {
@@ -20,9 +22,10 @@ const STATUS: Record<Testbed["status"], { text: string; tone: string }> = {
 /* The photo card of the selected lab (Figma, direction C, Discover): the
    place, the delay it guarantees as a big number, why it fits, and a cobalt
    panel with the slot and the equipment. Content from GET /testbeds; the slot
-   is the demo's booking window. "Add to your request" is drawn, without a
-   function: the request is made in the next scene. */
-export function LabCard({ testbed: t, onClose, onPrev, onNext }: Props) {
+   is the demo's booking window. "Add to your request" puts the lab in the
+   request (and takes it out again); a lab that is not online cannot be
+   added. */
+export function LabCard({ testbed: t, onClose, onPrev, onNext, added, onToggleAdd }: Props) {
   const photo = photoOf(t.id);
   const big = headline(t);
   const status = STATUS[t.status] ?? STATUS.offline;
@@ -36,9 +39,6 @@ export function LabCard({ testbed: t, onClose, onPrev, onNext }: Props) {
           <Icon name="x" size={16} />
         </button>
         <div className="lab__title">
-          <span className="lab__place">
-            {t.location.city}, {countryName(t.location.country)} · {t.operator}
-          </span>
           <h2>{t.name}</h2>
         </div>
         <span className="lab__arrows">
@@ -100,9 +100,30 @@ export function LabCard({ testbed: t, onClose, onPrev, onNext }: Props) {
             </div>
           )}
         </dl>
-        <span className="lab__add">
-          <Icon name="plus" size={16} /> Add to your request
-        </span>
+        <button
+          type="button"
+          className={`lab__add${added ? " lab__add--on" : ""}`}
+          aria-pressed={added}
+          disabled={t.status !== "online"}
+          onClick={onToggleAdd}
+        >
+          {t.status !== "online" ? (
+            "Not bookable right now"
+          ) : added ? (
+            <>
+              <span className="lab__add-done">
+                <Icon name="check" size={16} /> Added to your request
+              </span>
+              <span className="lab__add-undo">
+                <Icon name="x" size={16} /> Remove from request
+              </span>
+            </>
+          ) : (
+            <>
+              <Icon name="plus" size={16} /> Add to your request
+            </>
+          )}
+        </button>
       </div>
     </article>
   );

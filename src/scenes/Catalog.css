@@ -28,90 +28,120 @@
 
 .discover__head .title-xl { font-size: 2.75rem; }
 
-.discover__actions {
-  position: absolute;
-  top: 32px;
-  right: 30px;
-  display: flex;
-  gap: 10px;
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--strong);
-  color: var(--strong-ink);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
 .discover__card {
   position: absolute;
-  top: 92px;
+  top: 34px;
   right: 30px;
   width: 372px;
 }
 
-.discover__bottom {
-  position: absolute;
-  left: 40px;
-  right: 460px;
-  bottom: 24px;
-  display: grid;
-  gap: 12px;
-}
-
-.discover__tools { display: flex; align-items: center; gap: 8px; }
-
-.discover__tools .icon-btn { width: 40px; height: 40px; border-radius: 50%; }
-
-.segmented {
-  display: inline-flex;
-  gap: 2px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-}
-
-.segmented span {
-  padding: 4px 16px;
-  border-radius: var(--radius-pill);
-  font-size: 0.9375rem;
-}
-
-.segmented__on { background: var(--strong); color: var(--strong-ink); }
-
-.legend {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 0 8px;
-  padding: 8px 14px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-s);
-}
-
-.legend__dot {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 50%;
-  background: var(--surface);
-}
-
+/* Centred over the map: the summary and the next step */
 .discover__request {
   position: absolute;
-  right: 30px;
+  left: 50%;
   bottom: 24px;
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 8px 8px 8px 20px;
+  padding: 8px 8px 8px 22px;
   border-radius: var(--radius-pill);
   font-size: 0.9375rem;
+}
+
+/* How many labs match: one short line */
+.match { color: var(--ink); font-weight: 600; white-space: nowrap; }
+
+
+/* The next step, one blue pill. With labs in the request their photos
+   sit inside it as small overlapping circles; hovering the group spreads
+   them, hovering one shows an x, a click removes it from the request. */
+.go {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--action);
+}
+
+.go--labs { padding-left: 7px; }
+.go--labs .go__book { padding-left: 12px; }
+
+.go__labs { display: inline-flex; align-items: center; }
+
+.go__lab {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: margin 0.3s var(--ease);
+  animation: go-lab-in 0.4s var(--ease);
+}
+
+.go__lab:first-child { margin-left: 0; }
+
+/* The photo, clipped to its circle (the tooltip stays outside it) */
+.go__photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 2px solid var(--action);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-soft);
+  transition: transform 0.25s var(--ease);
+}
+
+.go__photo img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Spread apart while the pointer or the keyboard is on them */
+.go__labs:hover .go__lab,
+.go__labs:focus-within .go__lab { margin-left: 4px; }
+.go__labs:hover .go__lab:first-child,
+.go__labs:focus-within .go__lab:first-child { margin-left: 0; }
+
+/* The remove mark */
+.go__x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(13, 27, 38, 0.62);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+button.go__lab:hover .go__photo,
+button.go__lab:focus-visible .go__photo { transform: scale(1.1); }
+button.go__lab:hover .go__x,
+button.go__lab:focus-visible .go__x { opacity: 1; }
+button.go__lab:focus-visible { outline: none; }
+button.go__lab:focus-visible .go__photo { border-color: var(--action-ink); }
+
+.go__more {
+  border: 2px solid var(--action);
+  background: var(--action-ink);
+  color: var(--action);
+  font: 600 0.6875rem/1 var(--font);
+  cursor: default;
+}
+
+@keyframes go-lab-in {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: none; }
 }
 
 .catalog__error {
@@ -122,3 +152,4 @@
   background: var(--surface);
   color: var(--signal);
 }
+

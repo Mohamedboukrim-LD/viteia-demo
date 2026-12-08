@@ -6,6 +6,7 @@
    light, cream-paper theme and back.
    Change values here, not in components. Components only use these variables. */
 
+@import "@fontsource/bricolage-grotesque/300.css";
 @import "@fontsource/bricolage-grotesque/500.css";
 @import "@fontsource/instrument-sans/400.css";
 @import "@fontsource/instrument-sans/500.css";
@@ -16,45 +17,47 @@
 :root {
   color-scheme: light;
 
-  /* Warm paper instead of clinical white, Forest Ink instead of black.
-     Cobalt is the single interactive colour: links, focus, selection and
-     the primary action. */
-  --paper: #f4f1ea;          /* color/bg: Paper */
-  --surface: #fbfaf6;        /* color/surface: cards */
-  --surface-2: #ece7dc;      /* color/surface2: tags, insets */
-  --ink: #14302a;            /* color/text: Forest Ink */
-  --ink-soft: #4e5e57;       /* color/text2 */
-  --ink-faint: #6b7871;      /* color/text3 */
-  --line: #ddd6c7;           /* color/border */
-  --line-strong: #b9b09d;    /* color/borderStrong */
-  --map-land: #d6cebc;
-  --map-border: #f4f1ea;
-  --globe-sea: #ebe6da;
-  --globe-grid: rgba(20, 48, 42, 0.06);
-  --action: #2b44ff;         /* color/accent: Lab Cobalt */
+  /* Light: "Clean lab". A cool blue-grey page, pure white cards, Deep
+     Navy for type and key figures, and one Royal Blue as the only
+     interactive colour (links, focus, selection, the primary action).
+     Greys are tinted toward the navy so the whole page holds one
+     temperature. No violet anywhere. */
+  --paper: #f3f5f9;          /* color/bg: Cloud */
+  --surface: #ffffff;        /* color/surface: cards */
+  --surface-2: #eef2f7;      /* color/surface2: tags, insets */
+  --ink: #0f1f3d;            /* color/text: Deep Navy · 16:1 on Cloud */
+  --ink-soft: #4a5872;       /* color/text2 · 6.9:1 */
+  --ink-faint: #6e7a90;      /* color/text3 · 4.4:1 */
+  --line: #dfe5ee;           /* color/border */
+  --line-strong: #c2ccda;    /* color/borderStrong */
+  --map-land: #dbe3ee;
+  --map-border: #f3f5f9;
+  --globe-sea: #eaeff6;
+  --globe-grid: rgba(29, 58, 122, 0.06);
+  --action: #2c5fd6;         /* color/accent: Royal Blue · 5.2:1 on Cloud, 5.6:1 white on it */
   --action-ink: #ffffff;     /* color/onAccent */
-  --action-soft: #e3e6ff;    /* color/accentSoft: Cobalt Mist */
-  --strong: #14302a;         /* color/primary: the Ink button */
-  --strong-ink: #f4f1ea;     /* color/onPrimary */
-  --bubble: #14302a;         /* the user's message */
-  --bubble-ink: #f4f1ea;
-  --drawer: #14302a;         /* "Behind the portal" annotation drawer */
-  --drawer-ink: #f4f1ea;
-  --drawer-soft: rgba(244, 241, 234, 0.68);
-  --drawer-line: rgba(244, 241, 234, 0.16);
-  --drawer-inset: rgba(0, 0, 0, 0.16);
+  --action-soft: #e6edfb;    /* color/accentSoft: Blue Mist */
+  --strong: #1d3a7a;         /* color/primary: the Navy button */
+  --strong-ink: #ffffff;     /* color/onPrimary */
+  --bubble: #1d3a7a;         /* the user's message */
+  --bubble-ink: #ffffff;
+  --drawer: color-mix(in srgb, var(--ink) 7%, var(--surface-2));  /* "Behind the portal": quiet secondary surface */
+  --drawer-ink: var(--ink);
+  --drawer-soft: var(--ink-soft);
+  --drawer-line: var(--line);
+  --drawer-inset: var(--surface);
   --signal: #c23b22;         /* color/error */
   --ok: #2e7d4f;             /* color/success */
-  --ok-soft: #dfeee3;
+  --ok-soft: #dff0e6;
   --warn: #a35a00;           /* color/warning */
-  --warn-soft: #f6e8d4;
-  --focus: #2b44ff;          /* 1 px Cobalt + 3 px Cobalt Mist halo */
-  --sidebar: #fbfaf6;        /* journey sidebar */
-  --glass: rgba(244, 241, 234, 0.72);   /* Glass / light: paper, blur 28, white edge */
-  --glass-edge: rgba(255, 255, 255, 0.75);
+  --warn-soft: #f8ecda;
+  --focus: #2c5fd6;          /* 1 px Royal Blue + 3 px Blue Mist halo */
+  --sidebar: #ffffff;        /* journey sidebar */
+  --glass: rgba(255, 255, 255, 0.72);   /* Glass / light: white, blur 28, white edge */
+  --glass-edge: rgba(255, 255, 255, 0.85);
   /* scene 3 background: grid paper behind the floating panels */
-  --twin-bg: #efebe3;
-  --twin-grid: rgba(20, 48, 42, 0.07);
+  --twin-bg: #eef2f7;
+  --twin-grid: rgba(29, 58, 122, 0.07);
 
   /* Bricolage Grotesque for headlines, Instrument Sans for text,
      DM Mono for labels and data. */
@@ -80,48 +83,152 @@
   --radius-card: 20px;       /* cards 16–20 px */
   --radius-pill: 999px;      /* pill-shaped controls */
   --control-h: 44px;         /* buttons 44 px, inputs 48 px */
+
+  /* Depth (both themes use the same recipe, only the values change):
+     page base, one solid panel colour with a hover step, an inset one step
+     below it, panel shadows, a light from above, a vignette, and the three
+     liquid pools. */
+  --page: #ffffff;           /* white canvas behind the map */
+  --panel: #eff1f5;          /* cards: solid light grey, no edge */
+  --panel-hover: #e9ecf1;
+  --inset: #ffffff;          /* inputs inside a grey card go white */
+  --panel-shadow: none;      /* flat: crisp edges, no halo */
+  --panel-shadow-hover: none;
+  --top-light: transparent;  /* light mode: no glow, no vignette */
+  --vignette: transparent;
+  --liquid-1: rgba(44, 95, 214, 0.03);
+  --liquid-2: rgba(120, 164, 236, 0.05);
+  --liquid-3: rgba(29, 58, 122, 0.02);
+  --map-soft: rgba(100, 140, 190, 0.16); /* soft steel blue, apart from the grey cards */
+
+  /* Discover's 3D map (MapLibre reads these once per theme): a natural
+     map, soft greens by height, real blue water, shaded relief. Countries
+     outside the EU sit under a light veil. */
+  /* Tooltips: one look in both themes (dark chip, white text) */
+  --tooltip-bg: #16191f;
+  --tooltip-ink: #ffffff;
+  --tooltip-edge: transparent;
+
+  --geo-space: #ffffff;      /* around the globe */
+  --geo-sea: #a9cce6;
+  --geo-river: #94bfe0;
+  /* land by height: lowland, hills, uplands, mountains, high rock, snow */
+  --geo-relief-0: #cfe2b7;
+  --geo-relief-1: #d9e6bd;
+  --geo-relief-2: #e4e5c3;
+  --geo-relief-3: #e5d9c1;
+  --geo-relief-4: #e9e6e1;
+  --geo-relief-5: #f8f9fa;
+  --geo-wood: #b9d3a0;
+  --geo-grass: #d3e4ba;
+  --geo-farm: #e3eacb;
+  --geo-wetland: #cbe0cf;
+  --geo-sand: #efe6cb;
+  --geo-ice: #f7fafc;
+  --geo-rock: #dedbd5;
+  --geo-urban: #e7e5df;
+  --geo-shade: #4d5d43;      /* hillshade: shadow, highlight, accent */
+  --geo-light: #ffffff;
+  --geo-accent: #7d8670;
+  --geo-veil: rgba(255, 255, 255, 0.5);   /* outside the EU */
+  --geo-eu-edge: #7f98bf;    /* borders between member states */
+  --geo-border: #b5bcae;     /* other borders */
+  --geo-road: #fbfbf8;
+  --geo-building: #e2dfd8;
+  --geo-label: #56606e;
+  --geo-label-halo: rgba(255, 255, 255, 0.85);
 }
 
-/* Dark: the same tokens, second mode. Warm charcoal keeps the paper's
-   temperature; cobalt is lifted one step so it still passes on dark. */
+/* Dark: the same tokens, second mode. Cool graphite instead of warm
+   charcoal, and cobalt is replaced by Ice: a pale, low-saturation blue used
+   as a filled tile with dark ink on it (like a car dashboard's active
+   toggles). Ice on graphite reads at ~12:1, dark ink on Ice at ~13:1, so
+   the accent gains contrast while losing the glare of saturated cobalt. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --paper: #101311;
-  --surface: #1a1f1b;
-  --surface-2: #222823;
-  --ink: #edeae2;
-  --ink-soft: #b3b8b0;
-  --ink-faint: #8a918a;
-  --line: #2c332e;
-  --line-strong: #46504a;
-  --map-land: #2a312b;
-  --map-border: #101311;
-  --globe-sea: #171b18;
-  --globe-grid: rgba(237, 234, 226, 0.05);
-  --action: #5b70ff;
-  --action-ink: #ffffff;
-  --action-soft: #252e66;
-  --strong: #edeae2;
-  --strong-ink: #131714;
-  --bubble: #252e66;
-  --bubble-ink: #edeae2;
-  --drawer: #1a1f1b;
-  --drawer-ink: #edeae2;
-  --drawer-soft: #b3b8b0;
-  --drawer-line: #2c332e;
-  --drawer-inset: #101311;
-  --signal: #ee6b52;
-  --ok: #5cc08a;
-  --ok-soft: rgba(92, 192, 138, 0.16);
-  --warn: #e4a04a;
-  --warn-soft: rgba(228, 160, 74, 0.16);
-  --focus: #5b70ff;
-  --sidebar: #151916;
-  --glass: rgba(26, 31, 27, 0.72);
-  --glass-edge: rgba(255, 255, 255, 0.18);
-  --twin-bg: #141815;
-  --twin-grid: rgba(237, 234, 226, 0.06);
+  --paper: #111214;
+  --surface: #1a1b1e;
+  --surface-2: #232528;
+  --ink: #eceef1;
+  --ink-soft: #a9adb4;
+  --ink-faint: #7d828a;
+  --line: #2a2c30;
+  --line-strong: #41444a;
+  --map-land: #24272b;
+  --map-border: #111214;
+  --globe-sea: #16171a;
+  --globe-grid: rgba(236, 238, 241, 0.05);
+  --action: #bfdff5;         /* Ice: active tiles, primary action, links */
+  --action-ink: #0d1b26;     /* Deep ink on Ice */
+  --action-soft: rgba(191, 223, 245, 0.12);  /* Ice Mist: selected rows, chips */
+  --strong: #eceef1;
+  --strong-ink: #111214;
+  --bubble: #263440;
+  --bubble-ink: #eceef1;
+  --drawer: #1a1b1e;
+  --drawer-ink: #eceef1;
+  --drawer-soft: #a9adb4;
+  --drawer-line: #2a2c30;
+  --drawer-inset: #111214;
+  --signal: #f07a64;
+  --ok: #6cc79a;
+  --ok-soft: rgba(108, 199, 154, 0.14);
+  --warn: #e8ab5c;
+  --warn-soft: rgba(232, 171, 92, 0.14);
+  --focus: #bfdff5;
+  --sidebar: #151619;
+  --glass: rgba(26, 27, 30, 0.74);
+  --glass-edge: rgba(255, 255, 255, 0.10);
+  --twin-bg: #131417;
+  --twin-grid: rgba(236, 238, 241, 0.05);
+
+  --page: #0e0f11;
+  --panel: #1d1f22;          /* flat cards, one step lighter */
+  --panel-hover: #24262a;
+  --inset: #151619;
+  --panel-shadow: none;
+  --panel-shadow-hover: none;
+  --top-light: rgba(191, 223, 245, 0.08);
+  --vignette: rgba(8, 9, 10, 0.75);
+  --liquid-1: rgba(150, 196, 236, 0.07);
+  --liquid-2: rgba(70, 122, 190, 0.09);
+  --liquid-3: rgba(191, 223, 245, 0.04);
+  --map-soft: rgba(191, 223, 245, 0.07);
+
+  --tooltip-edge: rgba(255, 255, 255, 0.14); /* the same chip, outlined on dark */
+
+  --geo-space: #0e0f11;
+  --geo-sea: #0f2131;
+  --geo-river: #1a3a55;
+  --geo-relief-0: #1c2a1b;
+  --geo-relief-1: #222e1c;
+  --geo-relief-2: #2c2f1f;
+  --geo-relief-3: #353126;
+  --geo-relief-4: #3c3c3e;
+  --geo-relief-5: #5a5f66;
+  --geo-wood: #182818;
+  --geo-grass: #1d2a1b;
+  --geo-farm: #22281c;
+  --geo-wetland: #18261f;
+  --geo-sand: #2d2a21;
+  --geo-ice: #464b52;
+  --geo-rock: #2e2e2f;
+  --geo-urban: #26282a;
+  --geo-shade: #000000;
+  --geo-light: rgba(255, 255, 255, 0.55);
+  --geo-accent: #0b0d0b;
+  --geo-veil: rgba(14, 15, 17, 0.55);
+  --geo-eu-edge: #5f7890;
+  --geo-border: #3b423a;
+  --geo-road: #343a37;
+  --geo-building: #2c312e;
+  --geo-label: #9aa1a9;
+  --geo-label-halo: rgba(14, 15, 17, 0.85);
+
+  /* Dark-only: hairlines and insets drawn on top of an Ice fill */
+  --on-action-line: rgba(13, 27, 38, 0.14);
+  --on-action-inset: #0d1b26;
 }
 
 @media (prefers-reduced-motion: reduce) {

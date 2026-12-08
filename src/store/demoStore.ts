@@ -6,11 +6,21 @@ import { isTransitional, settle, type Settled } from "../api/settle";
 
 export type Theme = "dark" | "light";
 
+/** "custom": the dates in `whenRange` (yyyy-mm-dd, both days included) */
+export type When = "this week" | "next 2 weeks" | "next month" | "custom";
+export type WhenRange = { from: string; to: string };
+
+export type Project = { name: string; testing: string; description: string };
+
 export type RequestPhase = "idle" | "typing" | "sent" | "proposed" | "booking" | "booked" | "uploading" | "starting" | "started";
 export type TwinPhase = "running" | "event" | "stopping" | "stopped";
 type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  // Sidebar: null follows the scene (rail on the twin, full elsewhere);
+  // true or false once the user has used the collapse button.
+  navCollapsed: boolean | null;
+  setNavCollapsed: (collapsed: boolean) => void;
 
   // Who is signed in, from GET /auth/me after the token exchange. The
   // sign-in screen shows the exchange in progress and a refused one.
@@ -19,12 +29,33 @@ type DemoState = {
   signInError: string | null;
   signIn: () => Promise<void>;
 
+  // The project made on the projects screen (front end only: the API has no
+  // projects). Creating one presets the catalogue's filters, and the
+  // catalogue opens on the best matching lab once, on arrival.
+  project: Project | null;
+  createProject: (project: Project, domains: Domain[]) => void;
+  renameProject: (name: string) => void;
+  focusOnArrival: boolean;
+  consumeFocusOnArrival: () => boolean;
+
   testbeds: Testbed[];
   setTestbeds: (items: Testbed[]) => void;
   loadTestbeds: () => Promise<void>;
   activeDomains: Domain[];
   toggleDomain: (domain: Domain) => void;
   setDomains: (domains: Domain[]) => void;
+  // "under 30 ms": the longest guaranteed delay a lab may have; null = any.
+  // "next 2 weeks": when the test should run (chosen, not yet filtered: the
+  // catalogue has no calendar).
+  maxLatency: number | null;
+  setMaxLatency: (ms: number | null) => void;
+  when: When;
+  whenRange: WhenRange | null;
+  setWhen: (when: When) => void;
+  setWhenRange: (range: WhenRange) => void;
+  // Labs added to the request from their photo card ("Add to your request").
+  requestLabIds: string[];
+  toggleRequestLab: (id: string) => void;
   // The lab whose photo card is open in the catalogue.
   selectedTestbedId: string | null;
   setSelectedTestbedId: (id: string | null) => void;
@@ -59,12 +90,19 @@ type DemoState = {
 
 const initial = {
   theme: "dark" as Theme,
+  navCollapsed: null as boolean | null,
   principal: null as Principal | null,
   signInPending: false,
   signInError: null as string | null,
+  project: null as Project | null,
+  focusOnArrival: false,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
+  maxLatency: null as number | null,
+  when: "next 2 weeks" as When,
+  whenRange: null as WhenRange | null,
   selectedTestbedId: null as string | null,
+  requestLabIds: [] as string[],
   requestPhase: "idle" as RequestPhase,
   requestText: "",
   proposal: null as BookingRequest | null,
@@ -94,6 +132,7 @@ let generation = 0;
 export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
+  setNavCollapsed: (navCollapsed) => set({ navCollapsed }),
   // POST /auth/token (grant `federated`), then GET /auth/me.
   signIn: () => {
     if (get().principal) return Promise.resolve();
@@ -112,6 +151,15 @@ export const useDemoStore = create<DemoState>((set, get) => ({
         });
     }
     return signingIn;
+  },
+  createProject: (project, activeDomains) =>
+    set({ project, activeDomains, selectedTestbedId: null, focusOnArrival: true }),
+  renameProject: (name) =>
+    set((s) => (s.project ? { project: { ...s.project, name } } : {})),
+  consumeFocusOnArrival: () => {
+    const on = get().focusOnArrival;
+    if (on) set({ focusOnArrival: false });
+    return on;
   },
   setTestbeds: (testbeds) => set({ testbeds }),
   // After the sign-in, so the API log always starts with the same three calls.
@@ -133,7 +181,14 @@ export const useDemoStore = create<DemoState>((set, get) => ({
         : [...s.activeDomains, domain],
     })),
   setDomains: (activeDomains) => set({ activeDomains }),
+  setMaxLatency: (maxLatency) => set({ maxLatency }),
+  setWhen: (when) => set({ when }),
+  setWhenRange: (whenRange) => set({ when: "custom", whenRange }),
   setSelectedTestbedId: (selectedTestbedId) => set({ selectedTestbedId }),
+  toggleRequestLab: (id) =>
+    set((s) => ({
+      requestLabIds: s.requestLabIds.includes(id) ? s.requestLabIds.filter((x) => x !== id) : [...s.requestLabIds, id],
+    })),
   setRequestPhase: (requestPhase) => set({ requestPhase }),
   setRequestText: (requestText) => set({ requestText }),
   setProposal: (proposal) => set({ proposal }),
@@ -178,4 +233,12 @@ export function filterTestbeds(testbeds: Testbed[], activeDomains: Domain[]): Te
   return activeDomains.length === 0
     ? testbeds
     : testbeds.filter((t) => t.domains.some((d) => activeDomains.includes(d)));
+}
+
+/* Labs that guarantee at most `maxLatency` ms; a lab without a delay
+   guarantee does not qualify once a limit is set. */
+export function filterByLatency(testbeds: Testbed[], maxLatency: number | null): Testbed[] {
+  return maxLatency === null
+    ? testbeds
+    : testbeds.filter((t) => t.qos.maxLatencyMs !== null && t.qos.maxLatencyMs !== undefined && t.qos.maxLatencyMs <= maxLatency);
 }

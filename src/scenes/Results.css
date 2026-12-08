@@ -1,4 +1,4 @@
-/* Chapter 05 · Results, as the Figma's "Validate" (direction C): the verdict
+/* Results, as the Figma's "Validate" (direction C): the verdict
    first, over the photo of the run, with the verified card; every number below
    is evidence shown next to its target; then the delay during the run and
    what happens next. */
@@ -80,7 +80,7 @@
   height: 48px;
   border-radius: 50%;
   background: #fff;
-  color: #14302a;
+  color: #0f1f3d;
 }
 
 .verified__tag {
@@ -104,6 +104,10 @@
   border-top: 1px solid rgba(255, 255, 255, 0.24);
   font-size: var(--text-s);
 }
+
+/* Dark: Ice card, so hairlines and the mark go dark */
+:root[data-theme="dark"] .verified__rows div { border-top-color: var(--on-action-line); }
+:root[data-theme="dark"] .verified__mark { background: var(--on-action-inset); color: var(--action); }
 
 .verified__rows dd {
   margin: 0;
@@ -245,5 +249,5 @@
   inset: 20px 24px 20px 32px;
   z-index: 2;
   border-radius: var(--radius-card);
-  box-shadow: 0 20px 60px rgba(20, 48, 41, 0.22);
+  box-shadow: 0 20px 60px rgba(29, 58, 122, 0.22);
 }

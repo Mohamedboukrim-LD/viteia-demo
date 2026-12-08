@@ -168,7 +168,55 @@ img { display: block; max-width: 100%; }
   background: var(--glass);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
-  box-shadow: 0 10px 30px rgba(20, 48, 41, 0.1);
+  box-shadow: 0 10px 30px rgba(29, 58, 122, 0.1);
+}
+
+/* Tooltip: one style for the whole app. Put a .tooltip inside an element
+   with .has-tip; it shows above it on hover and on keyboard focus. A
+   <strong> first line can name the thing, the rest says what a click does. */
+:where(.has-tip) { position: relative; } /* zero weight: a positioned host keeps its own */
+
+.tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--tooltip-bg);
+  box-shadow: 0 0 0 1px var(--tooltip-edge), 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  color: var(--tooltip-ink);
+  font: 500 0.75rem/1.25 var(--font);
+  letter-spacing: 0;
+  text-align: left;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition: opacity 0.16s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tooltip strong { font-size: 0.8125rem; font-weight: 600; }
+.tooltip strong + span { color: rgba(255, 255, 255, 0.7); font-weight: 400; }
+
+/* Its pointer */
+.tooltip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  border: 6px solid transparent;
+  border-top-color: var(--tooltip-bg);
+  transform: translateX(-50%);
+}
+
+.has-tip:hover > .tooltip,
+.has-tip:focus-visible > .tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.12s;
 }
 
 /* C/Tag */

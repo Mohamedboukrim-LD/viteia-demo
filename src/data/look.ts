@@ -1,16 +1,21 @@
 import type { Domain, Testbed } from "../api/client";
 import antenna from "../assets/photos/antenna.jpg";
+import cellTower from "../assets/photos/cell-tower.jpg";
+import hpcCluster from "../assets/photos/hpc-cluster.jpg";
 import robotArmLab from "../assets/photos/robot-arm-lab.jpg";
 import robotDog from "../assets/photos/robot-dog.jpg";
 import sofiaRobot from "../assets/photos/sofia-robot.jpg";
 import tunnel from "../assets/photos/tunnel.jpg";
 import vrOrange from "../assets/photos/vr-orange.jpg";
+import vrHeadset from "../assets/photos/vr-headset.jpg";
 import vrWoman from "../assets/photos/vr-woman.jpg";
+import weatherSensors from "../assets/photos/weather-sensors.jpg";
 
 /* Presentation content of the design (Figma, page Ideas, direction C) that
    the API does not carry: photos, short labels, names of countries.
    Photos: the Figma's stock library (Unsplash, free licence), placeholders
-   until the partners send photos of their labs. */
+   until the partners send photos of their labs. Limerick, Lisbon, Nicosia
+   and Berlin: public-domain / CC0 photos (Wikimedia Commons, rawpixel). */
 
 export const PHOTOS = { antenna, robotArmLab, robotDog, sofiaRobot, tunnel, vrOrange, vrWoman };
 
@@ -21,6 +26,10 @@ const TESTBED_PHOTO: Record<string, string> = {
   "tb-stuttgart-vr": vrWoman,
   "tb-milan-factory": robotArmLab,
   "tb-naples-robotics": robotDog,
+  "tb-limerick-hpc": hpcCluster,
+  "tb-lisbon-iot": weatherSensors,
+  "tb-nicosia-xr": vrHeadset,
+  "tb-berlin-5g": cellTower,
 };
 
 /** Photo of a testbed, or null: the card then shows the domain icon. */

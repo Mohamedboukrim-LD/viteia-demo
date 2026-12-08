@@ -1,5 +1,6 @@
+import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { createContext, useContext, useEffect, useMemo, useRef, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import * as THREE from "three";
 import { INTRUDER, SENSORS, WORKERS } from "../data/site";
 import { useDemoStore } from "../store/demoStore";
@@ -19,93 +20,96 @@ type Props = {
   obstacle: boolean;
   /** Where the injected obstacle lands, in the scenario frame (the API payload). */
   obstacleAt: { x: number; y: number; z: number };
+  /** Pixels of the view covered on the right (the open side panels): the
+      picture's centre moves left by half, so the site stays in sight. */
+  coveredRight?: number;
 };
 
 /* Two palettes from the Figma, direction C "Open Lab": light and dark are
    the same tokens in two modes, and the view follows the theme chosen in the
-   portal (dark by default). The robot is cobalt (the one colour that acts),
-   work zones are cobalt outlines that turn warning amber when a person walks
+   portal (dark by default). The robot is the accent blue (the one colour that acts),
+   work zones are blue outlines that turn warning amber when a person walks
    in, sensors are Forest Ink posts, the ground is warm paper on a fine grid. */
 const LIGHT = {
-  sky: "#f4f1ea",
-  ground: "#ebe6db",
-  shoulder: "#e2dccf",
-  road: "#d3cbb9",
-  lane: "#fbfaf6",
-  grid: "#e2dcd0",
-  gridMajor: "#d8d1c2",
-  rock: "#dcd5c6",
-  rockTop: "#b9c6b8",
-  concrete: "#e6e0d4",
-  archBand: "#d2cab9",
-  dark: "#14302a",
+  sky: "#f3f5f9",
+  ground: "#e8ecf2",
+  shoulder: "#dfe4ec",
+  road: "#cfd6e1",
+  lane: "#ffffff",
+  grid: "#dde3ec",
+  gridMajor: "#cfd7e3",
+  rock: "#d6dce5",
+  rockTop: "#b9c4d3",
+  concrete: "#e3e8ef",
+  archBand: "#cdd4df",
+  dark: "#0f1f3d",
   tunnelGlow: 12,
   vest: "#ff8a1f",
-  stripe: "#fbfaf6",
+  stripe: "#ffffff",
   helmet: "#ffd21f",
   skin: "#d9a57a",
-  trousers: "#2c3d36",
-  boots: "#14302a",
-  sensor: "#14302a",
+  trousers: "#2a3550",
+  boots: "#0f1f3d",
+  sensor: "#0f1f3d",
   sensorGlow: 0,
-  post: "#14302a",
-  pole: "#4e5e57",
-  robot: "#2b44ff",
-  robotLight: "#2236d6",
-  robotAccent: "#fbfaf6",
-  zone: "#2b44ff",
+  post: "#0f1f3d",
+  pole: "#4a5872",
+  robot: "#2c5fd6",
+  robotLight: "#1d3a7a",
+  robotAccent: "#ffffff",
+  zone: "#2c5fd6",
   zoneAlert: "#a35a00",
   cone: "#ff6a13",
-  coneBase: "#14302a",
-  coneStripe: "#fbfaf6",
-  barrier: ["#c23b22", "#fbfaf6"],
-  barrierLeg: "#6b7871",
-  obstacle: "#8f9a91",
-  obstacleTop: "#a6b0a7",
-  hemi: ["#ffffff", "#d8d0bf", 1.1] as [string, string, number],
+  coneBase: "#0f1f3d",
+  coneStripe: "#ffffff",
+  barrier: ["#c23b22", "#ffffff"],
+  barrierLeg: "#6e7a90",
+  obstacle: "#8e99aa",
+  obstacleTop: "#a6b0bf",
+  hemi: ["#ffffff", "#d5dce7", 1.1] as [string, string, number],
   fill: { color: "#ffffff", intensity: 0.45 },
-  key: { color: "#fff6e6", intensity: 1.8 },
+  key: { color: "#ffffff", intensity: 1.8 },
 };
 
 type Palette = typeof LIGHT;
 
 const DARK: Palette = {
-  sky: "#101311",
-  ground: "#1a1f1b",
-  shoulder: "#1e2420",
-  road: "#262c27",
-  lane: "#5b645d",
-  grid: "#222823",
-  gridMajor: "#2c332e",
-  rock: "#2a312b",
-  rockTop: "#33402f",
-  concrete: "#3a423c",
-  archBand: "#46504a",
-  dark: "#0a0c0a",
+  sky: "#111214",
+  ground: "#1a1b1e",
+  shoulder: "#1e2023",
+  road: "#26282c",
+  lane: "#5c6168",
+  grid: "#232528",
+  gridMajor: "#2a2c30",
+  rock: "#2a2d31",
+  rockTop: "#343a41",
+  concrete: "#3a3d42",
+  archBand: "#44474d",
+  dark: "#0a0b0c",
   tunnelGlow: 30,
   vest: "#ff8a1f",
-  stripe: "#edeae2",
+  stripe: "#eceef1",
   helmet: "#ffd21f",
   skin: "#d9a57a",
-  trousers: "#2c332e",
-  boots: "#0f1210",
-  sensor: "#edeae2",
+  trousers: "#2a2c30",
+  boots: "#0f1012",
+  sensor: "#eceef1",
   sensorGlow: 0.2,
-  post: "#46504a",
-  pole: "#8a918a",
-  robot: "#5b70ff",
-  robotLight: "#4457e0",
-  robotAccent: "#edeae2",
-  zone: "#5b70ff",
-  zoneAlert: "#e4a04a",
+  post: "#44474d",
+  pole: "#878c94",
+  robot: "#a9d2ef",
+  robotLight: "#7fb4da",
+  robotAccent: "#1d2a35",
+  zone: "#bfdff5",
+  zoneAlert: "#e8ab5c",
   cone: "#ff8a1f",
-  coneBase: "#222823",
-  coneStripe: "#edeae2",
-  barrier: ["#ee6b52", "#edeae2"],
-  barrierLeg: "#46504a",
-  obstacle: "#46504a",
-  obstacleTop: "#566058",
-  hemi: ["#8090a8", "#1a1f1b", 1.4],
+  coneBase: "#232528",
+  coneStripe: "#eceef1",
+  barrier: ["#f07a64", "#eceef1"],
+  barrierLeg: "#44474d",
+  obstacle: "#44474d",
+  obstacleTop: "#55595f",
+  hemi: ["#8a9aac", "#1a1b1e", 1.4],
   fill: { color: "#9aa8c0", intensity: 0.7 },
   key: { color: "#e8e4dc", intensity: 1.7 },
 };
@@ -113,6 +117,92 @@ const DARK: Palette = {
 /* Light or dark, from the system setting; updates live when it changes. */
 const PaletteContext = createContext<Palette>(LIGHT);
 const usePalette = () => useContext(PaletteContext);
+
+/* Where the robot is this frame, for the parts of the simulation that react
+   to it (the trail, the workers' safety rings) */
+const RobotPosContext = createContext<RefObject<THREE.Vector3> | null>(null);
+const useRobotPos = () => useContext(RobotPosContext);
+
+/* The robot's route in the scenario (telemetry): along the road, from the
+   start line to the tunnel mouth */
+const ROUTE_START = -12;
+const ROUTE_END = 11;
+/* A worker closer than this to the robot is "near": the ring turns amber */
+const NEAR_M = 3;
+
+/* A floating label over an object in the simulation */
+function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "robot" | "alert" }) {
+  return (
+    <Html position={position} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
+      <span className={`sim-tag${tone ? ` sim-tag--${tone}` : ""}`}>{children}</span>
+    </Html>
+  );
+}
+
+/* The planned route (dashed) and what the robot has already covered (solid) */
+function Route() {
+  const C = usePalette();
+  const pos = useRobotPos();
+  const trail = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    if (!trail.current || !pos?.current) return;
+    const covered = Math.max(0.001, pos.current.x - ROUTE_START);
+    trail.current.scale.x = covered;
+    trail.current.position.x = ROUTE_START + covered / 2;
+  });
+  return (
+    <group>
+      <Line
+        points={[[ROUTE_START, 0.03, 0], [ROUTE_END, 0.03, 0]]}
+        color={C.zone}
+        lineWidth={1.5}
+        dashed
+        dashSize={0.5}
+        gapSize={0.35}
+        transparent
+        opacity={0.55}
+      />
+      <mesh ref={trail} rotation={[-Math.PI / 2, 0, 0]} position={[ROUTE_START, 0.025, 0]}>
+        <planeGeometry args={[1, 0.32]} />
+        <meshBasicMaterial color={C.robot} transparent opacity={0.7} />
+      </mesh>
+      {/* start and goal marks */}
+      {[ROUTE_START, ROUTE_END].map((x) => (
+        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, 0]}>
+          <ringGeometry args={[0.28, 0.4, 32]} />
+          <meshBasicMaterial color={C.zone} transparent opacity={0.8} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* The robot's lidar: a sweep turning around it and a pulse on the ground */
+function Scanner({ active }: { active: boolean }) {
+  const C = usePalette();
+  const sweep = useRef<THREE.Mesh>(null);
+  const pulse = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }, delta) => {
+    if (sweep.current) sweep.current.rotation.z += delta * (active ? 2.4 : 0.6);
+    if (pulse.current) {
+      const k = (clock.elapsedTime % 1.6) / 1.6;
+      pulse.current.scale.setScalar(0.3 + k * 2.6);
+      (pulse.current.material as THREE.MeshBasicMaterial).opacity = (active ? 0.5 : 0.25) * (1 - k);
+    }
+  });
+  return (
+    <group position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={sweep}>
+        <circleGeometry args={[3, 40, 0, 0.7]} />
+        <meshBasicMaterial color={C.zone} transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={pulse}>
+        <ringGeometry args={[0.95, 1, 48]} />
+        <meshBasicMaterial color={C.zone} transparent opacity={0.4} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
 
 function Ground() {
   const C = usePalette();
@@ -285,16 +375,32 @@ function Person({ walking, phase = 0 }: { walking: boolean | RefObject<boolean>;
 }
 
 function Worker({ position, phase }: { position: [number, number, number]; phase: number }) {
+  const C = usePalette();
+  const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
+  const ring = useRef<THREE.MeshBasicMaterial>(null);
+  const near = useMemo(() => new THREE.Color(C.zoneAlert), [C.zoneAlert]);
+  const calm = useMemo(() => new THREE.Color(C.zone), [C.zone]);
   useFrame(({ clock }) => {
     if (!ref.current) return;
     const z = position[2] + Math.sin(clock.elapsedTime * 0.5 + phase) * 1.5;
     const dir = Math.cos(clock.elapsedTime * 0.5 + phase) > 0 ? 0 : Math.PI;
     ref.current.position.z = z;
     ref.current.rotation.y = dir;
+    // Safety ring: amber while the robot is near this person
+    if (ring.current && pos?.current) {
+      const d = Math.hypot(pos.current.x - position[0], pos.current.z - z);
+      const isNear = d < NEAR_M;
+      ring.current.color.copy(isNear ? near : calm);
+      ring.current.opacity = isNear ? 0.55 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.35;
+    }
   });
   return (
     <group ref={ref} position={position}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
+        <ringGeometry args={[1.05, 1.15, 48]} />
+        <meshBasicMaterial ref={ring} color={C.zone} transparent opacity={0.35} depthWrite={false} />
+      </mesh>
       <Person walking phase={phase} />
     </group>
   );
@@ -473,14 +579,22 @@ function Leg({ x, z, phase, moving }: { x: number; z: number; phase: number; mov
 
 function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
   const C = usePalette();
+  const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
   const moving = speed > 0;
   useFrame((_, delta) => {
     if (!ref.current) return;
     ref.current.position.lerp(target, Math.min(1, delta * 2));
+    pos?.current.copy(ref.current.position);
   });
   return (
     <group ref={ref} position={[-12, 0, 0]}>
+      <Scanner active={moving} />
+      {/* headlight: a cool pool on the road ahead */}
+      <pointLight position={[1.4, 0.8, 0]} intensity={C.tunnelGlow / 6} distance={6} decay={2} color={C.zone} />
+      <Tag position={[0, 1.75, 0]} tone="robot">
+        Robot · {speed.toFixed(1)} m/s
+      </Tag>
       <mesh position={[0, 0.72, 0]} castShadow>
         <boxGeometry args={[1.25, 0.28, 0.5]} />
         <meshStandardMaterial color={C.robot} metalness={0.4} roughness={0.5} />
@@ -511,23 +625,52 @@ function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
   );
 }
 
+/* Drag to orbit, scroll to zoom. The view turns slowly on its own until
+   the user takes the camera. */
 function Camera() {
-  useFrame(({ camera, clock }) => {
-    const k = Math.min(1, clock.elapsedTime / 40);
-    camera.position.set(-7 + k * 5, 7.5 - k * 1.5, 15 - k * 3);
-    camera.lookAt(3, 0.6, 0);
+  const [auto, setAuto] = useState(true);
+  return (
+    <OrbitControls
+      makeDefault
+      target={[1.5, 0.6, 0]}
+      enableDamping
+      dampingFactor={0.08}
+      minDistance={7}
+      maxDistance={36}
+      maxPolarAngle={1.36}
+      enablePan={false}
+      autoRotate={auto}
+      autoRotateSpeed={0.35}
+      onStart={() => setAuto(false)}
+    />
+  );
+}
+
+/* Moves the picture's centre left by half the covered width, gliding when
+   the panels open or close (a view offset, so the orbit is unchanged). */
+function Framing({ coveredRight }: { coveredRight: number }) {
+  const shift = useRef(coveredRight / 2);
+  useFrame(({ camera, size }) => {
+    const goal = coveredRight / 2;
+    shift.current += (goal - shift.current) * 0.12;
+    if (Math.abs(goal - shift.current) < 0.5) shift.current = goal;
+    const cam = camera as THREE.PerspectiveCamera;
+    const x = Math.round(shift.current * 10) / 10;
+    if (cam.view?.offsetX === x && cam.view.fullWidth === size.width && cam.view.fullHeight === size.height) return;
+    cam.setViewOffset(size.width, size.height, x, 0, size.width, size.height);
   });
   return null;
 }
 
-export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt }: Props) {
+export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt, coveredRight = 0 }: Props) {
   const C = useDemoStore((s) => s.theme) === "light" ? LIGHT : DARK;
   const target = new THREE.Vector3(robotTarget?.x ?? -12, robotTarget?.y ?? 0, robotTarget?.z ?? 0);
+  const robotPos = useRef(new THREE.Vector3(ROUTE_START, 0, 0));
   return (
     <div className="scene3d" aria-label="Digital twin of the construction site">
       <Canvas shadows camera={{ position: [-7, 7.5, 15], fov: 42 }} dpr={[1, 1.5]}>
         <color attach="background" args={[C.sky]} />
-        <fog attach="fog" args={[C.sky, 28, 70]} />
+        <fog attach="fog" args={[C.sky, 24, 62]} />
         <hemisphereLight args={C.hemi} />
         <directionalLight position={[-12, 8, 14]} intensity={C.fill.intensity} color={C.fill.color} />
         <directionalLight
@@ -543,13 +686,31 @@ export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt
           shadow-bias={-0.0004}
         />
         <PaletteContext.Provider value={C}>
+        <RobotPosContext.Provider value={robotPos}>
           <Camera />
+          <Framing coveredRight={coveredRight} />
           <Ground />
-          {/* fine grid over the ground, under the road (the grid paper of the Figma) */}
-          <gridHelper args={[120, 60, C.gridMajor, C.grid]} position={[0, -0.004, 0]} />
+          {/* simulation grid: 1 m cells, 5 m sections, fading into the distance */}
+          <Grid
+            position={[0, -0.004, 0]}
+            infiniteGrid
+            cellSize={1}
+            sectionSize={5}
+            cellThickness={0.6}
+            sectionThickness={1}
+            cellColor={C.grid}
+            sectionColor={C.gridMajor}
+            fadeDistance={55}
+            fadeStrength={1.4}
+          />
           <Road />
+          <Route />
           <TunnelEntrance />
+          <Tag position={[11, 4.6, -2.2]}>Tunnel portal</Tag>
           <RedZone position={[9, 0.01, 0]} size={[5, 7]} active={alarm} />
+          <Tag position={[6.9, 0.5, 3.3]} tone={alarm ? "alert" : undefined}>
+            {alarm ? "Person in work zone" : "Work zone 1"}
+          </Tag>
           <RedZone position={[-2, 0.01, -5]} size={[6, 3]} active={false} />
           <Cone position={[6.4, 0, 3.6]} />
           <Cone position={[6.4, 0, -3.6]} />
@@ -566,6 +727,7 @@ export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt
             <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
           ))}
           <Robot target={target} speed={robotSpeed} />
+        </RobotPosContext.Provider>
         </PaletteContext.Provider>
       </Canvas>
     </div>
