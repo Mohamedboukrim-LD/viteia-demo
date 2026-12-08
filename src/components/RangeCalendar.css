@@ -1,0 +1,168 @@
+/* Date-range calendar, inside the "When" menu */
+.cal {
+  display: grid;
+  gap: 10px;
+  width: 296px;
+  padding: 4px 6px 6px;
+}
+
+.cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cal__month {
+  font-family: var(--font-head);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cal__nav {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cal__nav:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.cal__nav:disabled { opacity: 0.3; cursor: default; }
+
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  row-gap: 2px;
+}
+
+.cal__weekday {
+  padding: 4px 0 6px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+/* A day: the number in a circle; the range is a band behind the circles */
+.cal__day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 0.875rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.cal__day::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  background: transparent;
+}
+
+.cal__day span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cal__day:hover:not(:disabled) span { background: var(--surface-2); }
+.cal__day:focus-visible { outline: none; }
+.cal__day:focus-visible span { box-shadow: 0 0 0 2px var(--focus); }
+
+.cal__day--outside { color: var(--ink-faint); }
+.cal__day:disabled { color: var(--ink-faint); opacity: 0.4; cursor: default; }
+
+/* Today: a small dot under the number */
+.cal__day--today span::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--action);
+}
+
+/* The band */
+.cal__day--range::before { background: color-mix(in srgb, var(--action) 12%, transparent); }
+.cal__day--start.cal__day--has-end::before { left: 50%; background: color-mix(in srgb, var(--action) 12%, transparent); }
+.cal__day--end:not(.cal__day--start)::before { right: 50%; background: color-mix(in srgb, var(--action) 12%, transparent); }
+/* Rounded ends where the band wraps to the next week (Mondays and
+   Sundays; the weekday letters are the grid's first seven children) */
+.cal__day--range:nth-child(7n + 1)::before { left: 2px; border-radius: 17px 0 0 17px; }
+.cal__day--range:nth-child(7n)::before { right: 2px; border-radius: 0 17px 17px 0; }
+.cal__day--range:hover:not(:disabled) span { background: color-mix(in srgb, var(--action) 18%, transparent); }
+
+/* First and last day: filled circles */
+.cal__day--start span,
+.cal__day--end span,
+.cal__day--start:hover span,
+.cal__day--end:hover span {
+  background: var(--action);
+  color: var(--action-ink);
+  font-weight: 600;
+}
+
+.cal__day--start span::after,
+.cal__day--end span::after { background: var(--action-ink); }
+
+/* The last day while still choosing: an outline, not yet filled */
+.cal__day--preview:not(.cal__day--start) span,
+.cal__day--preview:not(.cal__day--start):hover span {
+  background: var(--surface);
+  color: var(--action);
+  box-shadow: inset 0 0 0 2px var(--action);
+}
+
+.cal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.cal__hint { color: var(--ink-soft); font-size: 0.8125rem; }
+
+.cal__actions { display: inline-flex; gap: 4px; }
+
+.cal__btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 500 0.8125rem/1 var(--font);
+  cursor: pointer;
+}
+
+.cal__btn:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+
+.cal__btn--primary,
+.cal__btn--primary:hover:not(:disabled) { background: var(--action); color: var(--action-ink); }
+.cal__btn--primary:hover:not(:disabled) { filter: brightness(1.08); }
+.cal__btn:disabled { opacity: 0.4; cursor: default; }
+
+:root[data-theme="dark"] .cal__day:hover:not(:disabled) span,
+:root[data-theme="dark"] .cal__nav:hover:not(:disabled),
+:root[data-theme="dark"] .cal__btn:not(.cal__btn--primary):hover:not(:disabled) { background: var(--surface); }
+:root[data-theme="dark"] .cal__day--preview:not(.cal__day--start) span { background: var(--surface-2); }

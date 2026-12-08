@@ -1,0 +1,24 @@
+.globe { display: block; }
+
+.globe__land { outline: none; }
+
+/* Catalogue: the globe as the canvas (warm sphere, quiet land, paper borders) */
+.globe--map .globe__sphere { fill: var(--globe-sea); stroke: var(--line); }
+.globe--map .globe__graticule { fill: none; stroke: var(--globe-grid); stroke-width: 0.6; }
+.globe--map .globe__land { fill: var(--map-land); stroke: var(--map-border); stroke-width: 0.7; }
+
+/* Backgrounds (projects): land in Cobalt Mist, nothing else */
+.globe--quiet .globe__sphere { fill: none; }
+.globe--quiet .globe__graticule { fill: none; stroke: none; }
+.globe--quiet .globe__land { fill: var(--action-soft); stroke: var(--paper); stroke-width: 0.7; }
+
+/* Sign-in panel: lighter cobalt land on cobalt */
+.globe--cobalt .globe__sphere { fill: rgba(255, 255, 255, 0.04); }
+.globe--cobalt .globe__graticule { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 0.6; }
+.globe--cobalt .globe__land { fill: rgba(255, 255, 255, 0.16); stroke: rgba(43, 68, 255, 0.9); stroke-width: 0.7; }
+
+/* Dark: Ice land on graphite */
+:root[data-theme="dark"] .globe--cobalt .globe__sphere { fill: rgba(191, 223, 245, 0.025); }
+:root[data-theme="dark"] .globe--cobalt .globe__graticule { stroke: rgba(191, 223, 245, 0.06); }
+:root[data-theme="dark"] .globe--cobalt .globe__land { fill: rgba(191, 223, 245, 0.10); stroke: #16181b; }
+:root[data-theme="dark"] .globe--quiet .globe__land { fill: rgba(191, 223, 245, 0.07); }

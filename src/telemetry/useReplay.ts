@@ -3,7 +3,8 @@ import type { TelemetryEvent, TelemetrySample } from "../api/client";
 
 /* Replays a telemetry batch in real time: `t` seconds after the replay
    starts, the sample with that `t` is "received". While `running` is false the
-   clock stops, so a stopped experiment freezes on its last sample. */
+   clock stops, so a stopped experiment freezes on its last sample. A new
+   `run` number starts the clock again from zero (the twin's "Run again"). */
 
 export type ReplayEvent = TelemetryEvent & { t: number; testbedId: string };
 
@@ -15,13 +16,21 @@ export type ReplayState = {
   finished: boolean;
 };
 
-export function useReplay(samples: TelemetrySample[] | null, running: boolean, tickMs = 100): ReplayState {
-  const [t, setT] = useState(0);
+export function useReplay(samples: TelemetrySample[] | null, running: boolean, tickMs = 100, run = 0): ReplayState {
+  // The time belongs to a run: a new run reads 0 until its clock ticks
+  const [clock, setClock] = useState({ run, t: 0 });
+  const t = clock.run === run ? clock.t : 0;
   const startedAt = useRef<number | null>(null);
   const elapsedBeforePause = useRef(0);
+  const clockRun = useRef(run);
 
   useEffect(() => {
     if (!samples) return;
+    if (clockRun.current !== run) {
+      clockRun.current = run;
+      elapsedBeforePause.current = 0;
+      startedAt.current = null;
+    }
     if (!running) {
       if (startedAt.current !== null) {
         elapsedBeforePause.current += (performance.now() - startedAt.current) / 1000;
@@ -32,10 +41,10 @@ export function useReplay(samples: TelemetrySample[] | null, running: boolean, t
     startedAt.current = performance.now();
     const id = window.setInterval(() => {
       if (startedAt.current === null) return;
-      setT(elapsedBeforePause.current + (performance.now() - startedAt.current) / 1000);
+      setClock({ run, t: elapsedBeforePause.current + (performance.now() - startedAt.current) / 1000 });
     }, tickMs);
     return () => window.clearInterval(id);
-  }, [samples, running, tickMs]);
+  }, [samples, running, tickMs, run]);
 
   return useMemo(() => aggregate(samples, t), [samples, t]);
 }

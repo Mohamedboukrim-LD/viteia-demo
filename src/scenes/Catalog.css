@@ -1,20 +1,155 @@
-.catalog {
+/* Chapter 01 · Discover: the globe is the canvas, the rest floats over it */
+.discover {
+  position: relative;
   height: 100%;
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 320px;
-  gap: var(--space-6);
+  overflow: hidden;
+  background: var(--paper);
 }
 
-.catalog__map { min-width: 0; }
+.discover__map {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -16%;
+  width: 100%;
+}
+
+.discover__head {
+  position: absolute;
+  top: 34px;
+  left: 40px;
+  right: 440px;
+  display: grid;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.discover__head > * { pointer-events: auto; justify-self: start; }
+
+.discover__head .title-xl { font-size: 2.75rem; }
+
+.discover__card {
+  position: absolute;
+  top: 34px;
+  right: 30px;
+  width: 372px;
+}
+
+/* Centred over the map: the summary and the next step */
+.discover__request {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 22px;
+  border-radius: var(--radius-pill);
+  font-size: 0.9375rem;
+}
+
+/* How many labs match: one short line */
+.match { color: var(--ink); font-weight: 600; white-space: nowrap; }
+
+
+/* The next step, one blue pill. With labs in the request their photos
+   sit inside it as small overlapping circles; hovering the group spreads
+   them, hovering one shows an x, a click removes it from the request. */
+.go {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--action);
+}
+
+.go--labs { padding-left: 7px; }
+.go--labs .go__book { padding-left: 12px; }
+
+.go__labs { display: inline-flex; align-items: center; }
+
+.go__lab {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-left: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: margin 0.3s var(--ease);
+  animation: go-lab-in 0.4s var(--ease);
+}
+
+.go__lab:first-child { margin-left: 0; }
+
+/* The photo, clipped to its circle (the tooltip stays outside it) */
+.go__photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 2px solid var(--action);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-soft);
+  transition: transform 0.25s var(--ease);
+}
+
+.go__photo img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Spread apart while the pointer or the keyboard is on them */
+.go__labs:hover .go__lab,
+.go__labs:focus-within .go__lab { margin-left: 4px; }
+.go__labs:hover .go__lab:first-child,
+.go__labs:focus-within .go__lab:first-child { margin-left: 0; }
+
+/* The remove mark */
+.go__x {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(13, 27, 38, 0.62);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+button.go__lab:hover .go__photo,
+button.go__lab:focus-visible .go__photo { transform: scale(1.1); }
+button.go__lab:hover .go__x,
+button.go__lab:focus-visible .go__x { opacity: 1; }
+button.go__lab:focus-visible { outline: none; }
+button.go__lab:focus-visible .go__photo { border-color: var(--action-ink); }
+
+.go__more {
+  border: 2px solid var(--action);
+  background: var(--action-ink);
+  color: var(--action);
+  font: 600 0.6875rem/1 var(--font);
+  cursor: default;
+}
+
+@keyframes go-lab-in {
+  from { opacity: 0; transform: scale(0.5); }
+  to { opacity: 1; transform: none; }
+}
 
 .catalog__error {
   margin: 0;
-  padding: var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--signal);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--signal);
 }
 
-@media (max-width: 1100px) {
-  .catalog { grid-template-columns: 1fr; }
-}

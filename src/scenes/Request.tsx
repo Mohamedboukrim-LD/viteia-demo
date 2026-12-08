@@ -4,6 +4,7 @@ import { tracked } from "../api/log";
 import { failureMessage } from "../api/settle";
 import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
+import { TestPlan } from "../components/TestPlan";
 import { twinSceneModule } from "../components/lazy";
 import { ASSISTANT_REPLY, EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
@@ -13,6 +14,7 @@ export function Request() {
   const phase = useDemoStore((s) => s.requestPhase);
   const setPhase = useDemoStore((s) => s.setRequestPhase);
   const setRequestText = useDemoStore((s) => s.setRequestText);
+  const requestText = useDemoStore((s) => s.requestText);
   const proposal = useDemoStore((s) => s.proposal);
   const setProposal = useDemoStore((s) => s.setProposal);
   const booking = useDemoStore((s) => s.booking);
@@ -22,7 +24,8 @@ export function Request() {
   const experiment = useDemoStore((s) => s.experiment);
   const setExperiment = useDemoStore((s) => s.setExperiment);
   const settleExperiment = useDemoStore((s) => s.settleExperiment);
-  const catalogueLoaded = useDemoStore((s) => s.testbeds.length > 0);
+  const testbeds = useDemoStore((s) => s.testbeds);
+  const catalogueLoaded = testbeds.length > 0;
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const [error, setError] = useState<string | null>(null);
 
@@ -145,6 +148,17 @@ export function Request() {
     setPhase("sent");
   }, [setRequestText, setPhase]);
 
+  const onSubmit = useCallback(
+    (text: string) => {
+      setRequestText(text);
+      setPhase("sent");
+      window.setTimeout(() => {
+        useDemoStore.getState().setRequestPhase("proposed");
+      }, 700);
+    },
+    [setRequestText, setPhase],
+  );
+
   const onBook = useCallback(() => {
     setError(null);
     setPhase("booking");
@@ -160,21 +174,36 @@ export function Request() {
   return (
     <div className="request">
       <section className="request__chat" aria-label="Assistant">
+        <header className="request__head">
+          <h1 className="title-xl">Tell us about your test</h1>
+        </header>
         <AssistantChat
-          userText={USER_REQUEST}
+          userText={requestText || USER_REQUEST}
           assistantReply={assistantVisible ? ASSISTANT_REPLY : null}
-          proposal={proposal}
-          booking={booking}
-          experiment={experiment}
-          bookingPending={phase === "booking"}
-          startPending={phase === "uploading" || phase === "starting"}
+          asset={asset}
           onTyped={onTyped}
-          onBook={onBook}
-          onStart={onStart}
+          onSubmit={onSubmit}
         />
         {error && <p role="alert" className="request__error">{error}</p>}
       </section>
-      <ApiPanel />
+      <aside className="request__side">
+        {proposal ? (
+          <TestPlan
+            proposal={proposal}
+            testbeds={testbeds}
+            booking={booking}
+            experiment={experiment}
+            bookingPending={phase === "booking"}
+            startPending={phase === "uploading" || phase === "starting"}
+            uploading={phase === "uploading"}
+            onBook={onBook}
+            onStart={onStart}
+          />
+        ) : (
+          <p className="request__waiting card">Your test plan will appear here once the assistant has an answer.</p>
+        )}
+        <ApiPanel />
+      </aside>
     </div>
   );
 }

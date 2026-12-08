@@ -9,15 +9,15 @@ export type Step = {
   run: (navigate: (to: string) => void) => void;
 };
 
-export const SCENE_ORDER = ["/signin", "/catalog", "/request", "/twin", "/results"] as const;
+export const SCENE_ORDER = ["/signin", "/projects", "/catalog", "/request", "/twin", "/results"] as const;
 
-/* What the sign-in button does: POST /auth/token, GET /auth/me, then the
-   catalogue. A refused token stays on the sign-in screen, which shows it. */
+/* What the sign-in buttons do: POST /auth/token, GET /auth/me, then the
+   projects. A refused token stays on the sign-in screen, which shows it. */
 export function enterAfterSignIn(navigate: (to: string) => void): void {
   useDemoStore
     .getState()
     .signIn()
-    .then(() => navigate("/catalog"))
+    .then(() => navigate("/projects"))
     .catch(() => undefined);
 }
 
@@ -28,14 +28,20 @@ export const steps: Record<string, Step[]> = {
       run: enterAfterSignIn,
     },
   ],
+  "/projects": [
+    {
+      label: "Open the tunnel inspection project",
+      run: (navigate) => navigate("/catalog"),
+    },
+  ],
   "/catalog": [
     {
-      label: "Turn on high contrast",
-      run: () => useDemoStore.getState().setTheme("contrast"),
+      label: "Show the light theme",
+      run: () => useDemoStore.getState().setTheme("light"),
     },
     {
-      label: "Back to default theme",
-      run: () => useDemoStore.getState().setTheme("default"),
+      label: "Back to the dark theme",
+      run: () => useDemoStore.getState().setTheme("dark"),
     },
     {
       label: "Filter: digital twin",
@@ -44,6 +50,10 @@ export const steps: Record<string, Step[]> = {
     {
       label: "Filter: digital twin + robotics",
       run: () => useDemoStore.getState().setDomains(["digital_twin", "robotics"]),
+    },
+    {
+      label: "Open the photo card of Sofia Robotics Lab",
+      run: () => useDemoStore.getState().setSelectedTestbedId("tb-sofia-robotics"),
     },
     {
       label: "Go to the request scene",

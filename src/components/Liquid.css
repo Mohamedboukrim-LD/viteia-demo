@@ -1,0 +1,71 @@
+/* Shared background layer. The parent needs position: relative and
+   isolation: isolate; the layer sits at z-index -1 behind its content. */
+/* Liquid light: three blurred blobs that slowly morph their outline and
+   wander. Blue only and very faint, so it reads as a sheen, not a colour. */
+.liquid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  filter: blur(70px) saturate(120%);
+}
+
+/* Light mode is plain white: no liquid layer at all */
+:root:not([data-theme="dark"]) .liquid { display: none; }
+
+.liquid span {
+  position: absolute;
+  display: block;
+  border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%;
+  will-change: transform, border-radius;
+}
+
+.liquid span:nth-child(1) {
+  width: 46vw;
+  height: 40vw;
+  left: 12%;
+  top: -8%;
+  background: var(--liquid-1);
+  animation: liquid-morph 26s ease-in-out infinite alternate, liquid-a 38s ease-in-out infinite alternate;
+}
+
+.liquid span:nth-child(2) {
+  width: 40vw;
+  height: 44vw;
+  right: -6%;
+  bottom: -14%;
+  background: var(--liquid-2);
+  animation: liquid-morph 31s ease-in-out -8s infinite alternate-reverse, liquid-b 44s ease-in-out infinite alternate;
+}
+
+.liquid span:nth-child(3) {
+  width: 30vw;
+  height: 26vw;
+  left: 44%;
+  top: 38%;
+  background: var(--liquid-3);
+  animation: liquid-morph 22s ease-in-out -4s infinite alternate, liquid-c 34s ease-in-out infinite alternate;
+}
+
+@keyframes liquid-morph {
+  0%   { border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%; }
+  33%  { border-radius: 63% 37% 45% 55% / 55% 62% 38% 45%; }
+  66%  { border-radius: 38% 62% 56% 44% / 64% 36% 64% 36%; }
+  100% { border-radius: 55% 45% 38% 62% / 38% 58% 42% 62%; }
+}
+
+@keyframes liquid-a {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  100% { transform: translate3d(10vw, 8vh, 0) rotate(40deg) scale(1.12); }
+}
+
+@keyframes liquid-b {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.05); }
+  100% { transform: translate3d(-12vw, -10vh, 0) rotate(-35deg) scale(0.95); }
+}
+
+@keyframes liquid-c {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(0.9); }
+  100% { transform: translate3d(-8vw, 6vh, 0) rotate(60deg) scale(1.15); }
+}
