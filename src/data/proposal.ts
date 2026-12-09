@@ -6,6 +6,9 @@ import type { BookingRequest, ExperimentEvent, ExperimentRequest } from "../api/
 export const USER_REQUEST =
   "I want to test a digital twin of a highway construction site, with a robot inspecting a tunnel.";
 
+/* The answer's first line, in bold (Figma, direction C, "Book") */
+export const ASSISTANT_LEAD = "Good news — two labs can run this together.";
+
 export const ASSISTANT_REPLY =
   "I found a combination on two testbeds. Sofia Robotics Lab provides a quadruped inspection robot and the site digital twin runtime. Oulu 5G/XR Lab provides a private 5G slice and two headsets to follow the site in VR. Both guarantee the latency and frame rate you need. I will load your site model tunnel_entrance_v3.glb into the twin.";
 
@@ -37,17 +40,20 @@ export const CAPABILITY_LABEL: Record<string, string> = {
   "cap-xr-headset": "XR headset",
 };
 
+// Zones in the scenario frame (the site model's glTF frame, metres, Y up), as
+// drawn in TwinScene.
+export const SCENARIO_ZONES = [
+  { id: "red-zone-1", kind: "restricted", footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 },
+  { id: "red-zone-2", kind: "restricted", footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 },
+] satisfies NonNullable<ExperimentRequest["scenario"]["zones"]>;
+
 export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): ExperimentRequest => ({
   bookingId,
   name: "Tunnel inspection with quadruped robot",
   scenario: {
     name: "highway-site-tunnel-inspection",
     assetIds,
-    // Zones in the scenario frame (the site model's glTF frame, metres, Y up), as drawn in TwinScene.
-    zones: [
-      { id: "red-zone-1", kind: "restricted", footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 },
-      { id: "red-zone-2", kind: "restricted", footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 },
-    ],
+    zones: SCENARIO_ZONES,
     schedule: [
       { at: 1200, type: "network-degradation", testbedId: "tb-oulu-5g-xr", payload: { extraLatencyMs: 30, durationS: 60 } },
     ],

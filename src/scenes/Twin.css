@@ -1,69 +1,328 @@
+/* Scene 3 as the Figma's "Test" (direction C): the twin fills the scene, on
+   grid paper, and everything else floats over it in glass panels. */
 .twin {
-  height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
-  gap: var(--space-6);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--twin-bg);
+  background-image:
+    linear-gradient(var(--twin-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--twin-grid) 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-.twin__main {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: var(--space-4);
-  min-height: 0;
-}
+/* The 3D view fills the scene; the panels float over it (the picture
+   centres on the part they leave free, see TwinScene's coveredRight) */
+.twin__view { position: absolute; inset: 0; }
 
-.twin__side {
-  display: grid;
-  grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: var(--space-4);
-  min-height: 0;
-}
-
-.twin__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.twin__name {
-  margin: 0;
-  font-size: var(--text-l);
-}
-
-.twin__meta {
-  margin: var(--space-1) 0 0;
-  color: var(--ink-soft);
-  font-size: var(--text-s);
-}
-
-.twin__status {
-  padding: var(--space-1) var(--space-3);
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  font-weight: 600;
-}
-
-.twin__status--running { color: var(--ok); border-color: var(--ok); }
-.twin__status--starting,
-.twin__status--stopping { color: var(--ink-soft); border-style: dashed; }
-.twin__status--stopped { color: var(--ink-soft); }
-
-.twin__controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-/* Shown only if scene 3 is opened before scene 2 has preloaded the 3D code.
-   Same frame and background as the 3D view, so nothing moves when it lands. */
+/* Shown only if the 3D code has not finished loading */
 .twin__loading {
   display: grid;
   place-content: center;
-  min-height: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #e8edf1;
+  height: 100%;
   color: var(--ink-soft);
+}
+
+/* Title card and legend, top left */
+.twin__head {
+  position: absolute;
+  top: 24px;
+  left: 28px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 620px;
+}
+
+.twin__card { padding: 18px 22px 18px; border-radius: 24px; }
+
+.twin__when {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.twin__clock {
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  color: var(--ink-soft);
+}
+
+/* C/H2 */
+.twin__name {
+  margin: 10px 0 6px;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.twin__meta { margin: 0; color: var(--ink-soft); font-size: var(--text-s); }
+.twin__id { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+/* Status pill: "Running now" in cobalt, the rest quiet */
+.twin__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.twin__status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.twin__status--running { background: var(--action); color: var(--action-ink); }
+.twin__status--starting,
+.twin__status--stopping,
+.twin__status--paused { background: var(--warn-soft); color: var(--warn); }
+
+.twin__legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 6px 14px;
+  list-style: none;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+}
+
+/* "Running": a cobalt dot */
+.key--robot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--action); }
+
+/* Telemetry and "Behind the portal", right */
+.twin__side {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  bottom: 24px;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, visibility 0s linear 0s;
+}
+
+/* Folded away: slides off to the right */
+.twin__side--closed {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(calc(100% + 24px));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease, visibility 0s linear 0.45s;
+}
+
+/* The telemetry keeps its full height; "Behind the portal" takes the rest */
+.twin__side .telemetry { flex: none; }
+.twin__side .telemetry__feed { flex: none; max-height: none; overflow: visible; }
+.twin__side .api { flex: 1 1 auto; min-height: 0; max-height: 300px; }
+/* Only the latest calls before the last one */
+.twin__side .api__history > :not(:nth-last-child(-n + 3)) { display: none; }
+.twin__side .api__body { max-height: 90px; }
+
+/* Robot camera tile, bottom left */
+.twin__camera {
+  position: absolute;
+  left: 28px;
+  bottom: 24px;
+  width: 320px;
+  margin: 0;
+  overflow: hidden;
+  transform-origin: 0 100%;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s linear 0s;
+}
+
+/* Hidden: shrinks into the bottom-left corner */
+.twin__camera--closed {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.85) translateY(12px);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, visibility 0s linear 0.4s;
+}
+
+.twin__camera img {
+  display: block;
+  width: 100%;
+  height: 186px;
+  object-fit: cover;
+}
+
+.twin__camera figcaption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px 10px;
+  font-size: var(--text-s);
+}
+
+.twin__rec { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+.twin__camlat { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-soft); }
+
+/* Simulation controls: play/pause and the actions, bottom centre */
+.twin__controls {
+  position: absolute;
+  bottom: 24px;
+  left: calc(28px + 320px + 20px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border-radius: var(--radius-pill);
+}
+
+.twin__play {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--action);
+  color: var(--action-ink);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.twin__play:hover:not(:disabled) { transform: scale(1.06); }
+
+/* After a stop: what happened, then "Run again" */
+.twin__stopped {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  color: var(--ok);
+  font-size: var(--text-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* View tools after the actions: details on/off, full screen */
+.twin__sep { align-self: stretch; width: 1px; margin: 8px 2px; background: var(--line); }
+
+.twin__tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.twin__tool:hover { background: var(--surface-2); color: var(--ink); }
+.twin__tool--on { background: var(--action-soft); color: var(--action); }
+.twin__tool--on:hover { background: var(--action-soft); color: var(--action); filter: brightness(1.1); }
+.twin__tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* Details folded and an alarm on: a pulsing amber dot on the button */
+.twin__alert-dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--warn);
+  animation: alert-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes alert-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 50%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 0%, transparent); }
+}
+.twin__play:disabled { opacity: 0.4; cursor: default; }
+
+/* Scenario timeline, in the title card */
+.timeline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.timeline__track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+}
+
+.timeline__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--action);
+  transition: width 0.1s linear;
+}
+
+.timeline__head {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--action);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--action) 20%, transparent);
+  transition: left 0.1s linear;
+}
+
+/* Events on the timeline: alarm amber, others quiet, an added obstacle in ink */
+.timeline__mark {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 14px;
+  margin: -7px 0 0 -2px;
+  border-radius: 2px;
+  background: var(--ink-faint);
+}
+
+/* A wider invisible target, so the thin mark is easy to hover */
+.timeline__mark::before { content: ""; position: absolute; inset: -6px -5px; }
+
+.timeline__mark--alarm { background: var(--warn); }
+.timeline__mark--obstacle { background: var(--ink); }
+
+.timeline__time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline__time span { color: var(--ink-faint); }
+
+.twin__error {
+  position: absolute;
+  bottom: 92px;
+  left: calc(28px + 320px + 20px);
+  max-width: 460px;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--signal);
+  font-size: var(--text-s);
 }

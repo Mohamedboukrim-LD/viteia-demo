@@ -15,6 +15,7 @@ npm run dev       # Vite on http://localhost:5173
 ```
 
 `npm run gen:api` regenerates `src/api/schema.d.ts` from the spec (also run by `npm run build`).
+The Discover map needs internet: vector tiles from OpenFreeMap, elevation from AWS Open Data.
 Copy `.env.example` to `.env` to point the client at another API base URL.
 
 ## Check
@@ -33,10 +34,11 @@ Every scene is a route. The space bar runs the next step of the current scene
 scene. The demo opens on the sign-in screen; its one step presses the sign-in
 button. `R` resets the demo, sign-in included, and goes back to the sign-in
 screen, so every take starts with the same API calls. `D` shows or hides the
-next step in the top bar; it starts hidden in every build, so a recording
-only shows it if asked. Captions are added in editing, not in the app.
+next step in a small hint at the bottom; it starts hidden in every build, so a recording
+only shows it if asked. Captions are added in editing, not in the app. When a
+button has the focus, the space bar presses that button, not the next step.
 
-Three.js (scene 3) and Swagger UI (scene 4) are split out of the main bundle.
+Three.js (scene 3), MapLibre (scene 1) and Swagger UI (scene 4) are split out of the main bundle.
 Scene 2 preloads the 3D scene and scene 4 preloads the documentation when it
 opens, so neither shows a loading state on camera.
 
@@ -53,9 +55,12 @@ src/api/log.ts            log of the API calls made, shown by the API panel
 src/telemetry/useReplay.ts replays a telemetry batch in real time
 src/data/proposal.ts      scripted content of scenes 2 and 3 (no LLM)
 src/scenes/               one component per scene (route)
-src/components/           map, filters, list, assistant chat, API panel, 3D scene, telemetry panel, API docs
+src/components/           sidebar, 3D EU map (and the flat globe it falls back to), filters and date calendar, lab card, assistant chat, test plan, API panel, 3D scene, telemetry panel, delay chart, API docs
+src/data/look.ts          what the design adds to the data: lab photos, short labels, headline figures
+src/data/dates.ts         the dates of the "when" filter
+src/data/site.ts          positions on the site for the 3D view, and the live averages of scene 3
 src/components/lazy.ts    split-out 3D scene and API docs, preloaded one scene ahead
-src/styles/tokens.css     temporary design tokens, to be replaced by the final design
+src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C "Open Lab"), light and dark
 ```
 
 ## How the work is organised
@@ -159,14 +164,14 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   categories; roles are `user`, `testbed-operator`, `federation-admin`.
 - Trusted providers, token lifetime and refresh belong to the security
   framework of T2.4 (SmartAvatar); the spec defines the surface only.
-- The demo opens on a sign-in screen with one button, "Sign in with EU-ID /
-  national eID" (T2.4), and no username or password fields: the identity
-  provider signs the person in. The button exchanges the ID token
-  (`POST /auth/token`, grant `federated`), asks who is signed in
-  (`GET /auth/me`), then opens the catalogue. Every other scene sends to the
+- The demo opens on a sign-in screen with three identity buttons (EU Login,
+  national eID, your organisation; T2.4) and no username or password fields:
+  the identity provider signs the person in. Each button does the same thing:
+  it exchanges the ID token (`POST /auth/token`, grant `federated`), asks who
+  is signed in (`GET /auth/me`), then opens the projects screen. Every other scene sends to the
   sign-in screen until someone is signed in. Both calls go through
   `tracked()`, so the API panel starts with them, before `GET /testbeds`. A
-  refused token is shown on the sign-in screen. The top bar shows the person and their organisation from
+  refused token is shown on the sign-in screen. The sidebar shows the person and their organisation from
   `/auth/me`. The demo has no provider, so it sends the ID token of the spec
   example; the mock accepts any value.
 
@@ -226,7 +231,8 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   `Content-Disposition: attachment` with a file name starting with the
   experiment id. If files grow too large for this, short-lived signed URLs
   are the next step.
-- The results scene of the demo does not show a download button yet.
+- The results scene shows "Download report (PDF)" drawn only: it does not
+  call `reportUrl` yet.
 
 ## Decisions taken in tranche 9
 
@@ -316,8 +322,78 @@ src/styles/tokens.css     temporary design tokens, to be replaced by the final d
   articulated robot, workers with helmet and vest, cones, barriers, tunnel
   portal). No external models, no new dependency, nothing to download or
   credit. A GLB model can still replace any part later.
-- The view carries a "Virtual world · <testbed>" badge: in the project the
+- The view is labelled "Virtual world · <testbed>": in the project the
   view is rendered by the testbed's virtual world platform and embedded in
   the portal, next to the telemetry the portal collects through the APIs.
   Who renders it for UC4 is an open point for the kick-off.
 
+## Decisions taken for the design (Figma, page Ideas, direction C "Open Lab")
+
+- Source: Nastya's Figma file `VITEIA`, page "Ideas", direction C: the
+  system (colour, typography, UI language) and the screens 00 Projects,
+  01 Discover, 02 Book, 03 Test, 04 Validate and A1 Log in, light and dark.
+  Mohamed's comments on the file decide what is left out.
+- Left out, as asked in the comments: the TRL choice (Projects) and the TRL
+  on the results; the mentor (sidebar box, "Book a call"); "Gold-certified
+  lab"; chapters 06 "Go to market" and 07 "Stay connected"; the cost row and
+  the SME voucher; the GDPR line in "What we guarantee" (not a guarantee of
+  the GA; latency and frame rate are, T3.3); the 2D site plan of scene 3.
+  Also left out: email/password and sign-up on the log-in screen, and the
+  Assess step. The journey is Discover, Book, Test, Results.
+- Themes: dark is the default (`data-theme="dark"` on `<html>`, the same in
+  the store); the switch at the bottom of the sidebar changes to the light
+  theme and back, and the director shows it on Discover. Light and dark are
+  the same tokens in two modes (`src/styles/tokens.css`): flat white and
+  graphite surfaces, one accent colour for what acts (primary action,
+  selection, focus). The 3D view follows the theme. The light theme takes
+  the place of the high-contrast one.
+- Sign-in: the three identity buttons over a slowed, veiled video of a lab
+  robot (`public/video`).
+- Projects (00), after the sign-in, without TRL and mentor. "Create project"
+  sets the Discover filters from what is being tested; it is front end only
+  (the API has no projects). The director's first step opens the tunnel
+  project.
+- Discover: a 3D map of the EU (MapLibre, `EuMap.tsx`): OpenFreeMap vector
+  tiles (OpenStreetMap data), relief from AWS Open Data elevation tiles,
+  countries outside the EU under a veil. The credits stay written out in the
+  corner, as the OpenStreetMap licence asks. Labs are photo pins, only those
+  that match the filters. The opening flight plays once per project. Without
+  WebGL the flat globe (`TestbedMap.tsx`) is used.
+- Filters as a sentence: capabilities, longest delay and when. "When" has a
+  date-range calendar; it is chosen but does not filter yet, as the
+  catalogue has no availability.
+- Working, but not used in the recording: "Create project", the assistant's
+  input (it always answers with the scripted proposal), "Add to your
+  request" and "Book N labs" (they do not change the proposal), pause (the
+  replay only, no API call), "Run again" after a stop (it calls
+  `POST /experiments/{id}/start`, which the spec allows only from `created`
+  or `paused`; the mock answers 202 anyway), the scene 3 view toggles
+  (details, robot camera, full screen).
+- Drawn, without a function: search, bell, language, "Explore labs",
+  "Adjust", the assistant's suggestions, "Share with your team",
+  "Download report (PDF)".
+- Scene 3: the 3D view fills the screen, with a timeline of the scenario in
+  the title card. Live figures are judged on the average so far against the
+  QoS of the booking, as the results are; the last reading is in the
+  tooltip. "What's happening now" shows the three latest events. The robot
+  camera is a photo tile.
+- Results: "What happens next" keeps only the Technical Advisory Board
+  review and the certificate. The verified card shows the per-testbed
+  figures and the conformance suite.
+- "Behind the portal" keeps the prototype's calls, with what each one did in
+  plain words (`src/api/explain.ts`); it can be folded. In scene 3 it shows
+  the latest calls; in the results only the calls, as the documentation
+  comes next. The documentation opens as a sheet over the results.
+- Fonts as in the Figma, self-hosted with `@fontsource`: Bricolage Grotesque
+  (headlines), Instrument Sans (text), DM Mono (labels and data). Icons are
+  Phosphor (`@phosphor-icons/react`), mapped to the names the app uses in
+  `icons.tsx`.
+- Photos: the Figma's stock library (Unsplash, free licence), placeholders
+  until the partners send photos of their labs. Limerick, Lisbon, Nicosia
+  and Berlin: public-domain / CC0 photos (Wikimedia Commons, rawpixel). The
+  sign-in video is from Pexels (free licence).
+- The 3D view keeps its primitives with a light and a dark palette
+  (`LIGHT` and `DARK` in `TwinScene.tsx`); work zones turn warning amber
+  when a person walks in.
+- The logo next to the name is drawn after the Figma symbol (lab V), not
+  exported from it: replace `BrandMark` with the exported SVG once final.

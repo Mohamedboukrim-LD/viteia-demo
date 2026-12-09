@@ -2,58 +2,57 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useEffect, type ReactNode } from "react";
 import { useDirector } from "./director/useDirector";
 import { Catalog } from "./scenes/Catalog";
+import { Projects } from "./scenes/Projects";
 import { Request } from "./scenes/Request";
 import { Twin } from "./scenes/Twin";
 import { Results } from "./scenes/Results";
 import { SignIn } from "./scenes/SignIn";
+import { Sidebar } from "./components/Shell";
 import { useDemoStore } from "./store/demoStore";
 
-const SCENE_TITLE: Record<string, string> = {
-  "/signin": "Sign-in",
-  "/catalog": "Scene 1 · Catalogue",
-  "/request": "Scene 2 · Request",
-  "/twin": "Scene 3 · Digital twin",
-  "/results": "Scene 4 · Results",
-};
-
+/* Layout of the design (Figma, page Ideas, direction C): the sign-in screen
+   on its own, every other scene beside the journey sidebar. */
 export default function App() {
   const { pathname } = useLocation();
   const theme = useDemoStore((s) => s.theme);
-  const principal = useDemoStore((s) => s.principal);
   const director = useDirector();
+  const signIn = pathname === "/signin" || pathname === "/";
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  const routes = (
+    <Routes>
+      <Route path="/" element={<Navigate to="/signin" replace />} />
+      <Route path="/signin" element={<SignIn />} />
+      <Route path="/projects" element={<SignedIn><Projects /></SignedIn>} />
+      <Route path="/catalog" element={<SignedIn><Catalog /></SignedIn>} />
+      <Route path="/request" element={<SignedIn><Request /></SignedIn>} />
+      <Route path="/twin" element={<SignedIn><Twin /></SignedIn>} />
+      <Route path="/results" element={<SignedIn><Results /></SignedIn>} />
+    </Routes>
+  );
+
   return (
-    <div className="stage">
-      <header className="topbar">
-        <span className="topbar__brand">VITEIA</span>
-        <span className="topbar__scene">
-          {SCENE_TITLE[pathname] ?? ""}
-          {director.hint &&
-            (director.next
-              ? ` — next (space): ${director.next} [${director.position}]`
-              : " — no step left (R restarts the demo)")}
-        </span>
-        {principal && (
-          <span className="topbar__who">
-            {principal.displayName ?? principal.subject} · {principal.organisation.name}
-          </span>
-        )}
-      </header>
-      <main className="scene">
-        <Routes>
-          <Route path="/" element={<Navigate to="/signin" replace />} />
-          <Route path="/signin" element={<SignIn />} />
-          <Route path="/catalog" element={<SignedIn><Catalog /></SignedIn>} />
-          <Route path="/request" element={<SignedIn><Request /></SignedIn>} />
-          <Route path="/twin" element={<SignedIn><Twin /></SignedIn>} />
-          <Route path="/results" element={<SignedIn><Results /></SignedIn>} />
-        </Routes>
-      </main>
-    </div>
+    <>
+      {signIn ? (
+        <main className="stage stage--auth">{routes}</main>
+      ) : (
+        <div className="stage">
+          <Sidebar pathname={pathname} />
+          <main className="scene">{routes}</main>
+        </div>
+      )}
+      {/* For the presenter only: D shows the next step of the recording */}
+      {director.hint && (
+        <p className="director-hint" role="status">
+          {director.next
+            ? `Next (space): ${director.next} [${director.position}]`
+            : "No step left (R restarts the demo)"}
+        </p>
+      )}
+    </>
   );
 }
 

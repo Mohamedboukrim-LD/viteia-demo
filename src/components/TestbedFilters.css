@@ -1,44 +1,141 @@
-.filters {
-  display: grid;
-  gap: var(--space-6);
-  align-content: start;
-}
+/* Sentence filter — chips inside plain language (Figma: C/Choice chip) */
+.filters { display: grid; gap: 14px; }
 
-.filters__group {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: var(--space-4);
+.sentence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   margin: 0;
+  font-family: var(--font-head);
+  font-size: 1.625rem;
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme="dark"] .sentence > span:not(.menu-anchor) { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9); }
+
+.sentence__break { flex-basis: 100%; height: 0; margin-top: -4px; } /* its own empty row: cancel one row gap */
+
+.sentence__part { display: inline-flex; align-items: center; gap: 10px; }
+
+.choice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-family: var(--font);
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Solid fills, never see-through: the chips sit over the map */
+.choice-chip--on {
+  border-color: var(--action);
+  background: color-mix(in srgb, var(--action) 12%, var(--surface));
+  color: var(--action);
+}
+
+:root[data-theme="dark"] .choice-chip { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink); }
+
+/* Dark: a chosen chip is a filled Ice tile with dark ink, the strongest
+   contrast on the page (about 13:1) */
+:root[data-theme="dark"] .choice-chip--on {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-ink);
+}
+
+.choice-chip {
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.choice-chip svg { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.choice-chip:hover { border-color: var(--ink-faint); }
+.choice-chip--on:hover { border-color: var(--action); background: color-mix(in srgb, var(--action) 20%, var(--surface)); }
+:root[data-theme="dark"] .choice-chip--on:hover { background: color-mix(in srgb, var(--action) 88%, #ffffff); }
+:root[data-theme="dark"] .choice-chip:not(.choice-chip--on):hover { border-color: var(--ink-faint); }
+.choice-chip--open svg { transform: rotate(180deg); }
+.choice-chip:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+
+/* Menu under a chip */
+.menu-anchor { position: relative; display: inline-flex; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 10;
   display: grid;
-  gap: var(--space-2);
+  min-width: 220px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(15, 31, 61, 0.06), 0 18px 40px -14px rgba(15, 31, 61, 0.28);
+  font-family: var(--font);
+  font-size: var(--text-s);
+  letter-spacing: 0;
+  transform-origin: 0 0;
+  animation: menu-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.filters__group legend {
-  font-weight: 600;
-  padding: 0 var(--space-1);
+:root[data-theme="dark"] .menu {
+  background: var(--surface-2);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.8);
 }
 
-.filters__option {
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+.menu__title {
+  padding: 8px 12px 6px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.menu__item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 38px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
 }
 
-.filters__option input {
-  width: 1.1rem;
-  height: 1.1rem;
-  accent-color: var(--action);
+.menu__item:hover,
+.menu__item:focus-visible { background: var(--action-soft); outline: none; }
+.menu__item--on { color: var(--action); }
+
+.menu__mark { display: grid; place-items: center; width: 18px; height: 18px; color: var(--action); }
+
+.menu__mark--box {
+  box-sizing: border-box;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
 }
 
-.filters__clear {
-  justify-self: start;
-  margin-top: var(--space-2);
-}
+.menu__item--on .menu__mark--box { border-color: var(--action); background: var(--action); color: var(--action-ink); }
 
-.filters__clear:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
+.menu__sep { width: 100%; height: 1px; margin: 4px 0; border: 0; background: var(--line); }
+
+/* "Pick dates" in the When menu: calendar icon, the chosen dates, a caret */
+.menu__dates { display: inline-flex; align-items: center; gap: 8px; }
+.menu__item--dates > svg:last-child { color: var(--ink-faint); }
