@@ -29,7 +29,7 @@ type Props = {
    the same tokens in two modes, and the view follows the theme chosen in the
    portal (dark by default). The robot is the accent blue (the one colour that acts),
    work zones are blue outlines that turn warning amber when a person walks
-   in, sensors are Forest Ink posts, the ground is warm paper on a fine grid. */
+   in, sensors are dark posts, the ground is the page colour on a fine grid. */
 const LIGHT = {
   sky: "#f3f5f9",
   ground: "#e8ecf2",

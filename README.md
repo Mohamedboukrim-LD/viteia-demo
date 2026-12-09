@@ -15,6 +15,7 @@ npm run dev       # Vite on http://localhost:5173
 ```
 
 `npm run gen:api` regenerates `src/api/schema.d.ts` from the spec (also run by `npm run build`).
+The Discover map needs internet: vector tiles from OpenFreeMap, elevation from AWS Open Data.
 Copy `.env.example` to `.env` to point the client at another API base URL.
 
 ## Check
@@ -34,9 +35,10 @@ scene. The demo opens on the sign-in screen; its one step presses the sign-in
 button. `R` resets the demo, sign-in included, and goes back to the sign-in
 screen, so every take starts with the same API calls. `D` shows or hides the
 next step in a small hint at the bottom; it starts hidden in every build, so a recording
-only shows it if asked. Captions are added in editing, not in the app.
+only shows it if asked. Captions are added in editing, not in the app. When a
+button has the focus, the space bar presses that button, not the next step.
 
-Three.js (scene 3) and Swagger UI (scene 4) are split out of the main bundle.
+Three.js (scene 3), MapLibre (scene 1) and Swagger UI (scene 4) are split out of the main bundle.
 Scene 2 preloads the 3D scene and scene 4 preloads the documentation when it
 opens, so neither shows a loading state on camera.
 
@@ -53,8 +55,9 @@ src/api/log.ts            log of the API calls made, shown by the API panel
 src/telemetry/useReplay.ts replays a telemetry batch in real time
 src/data/proposal.ts      scripted content of scenes 2 and 3 (no LLM)
 src/scenes/               one component per scene (route)
-src/components/           sidebar, globe and map, filters, lab card, assistant chat, test plan, API panel, 3D scene, telemetry panel, delay chart, API docs
+src/components/           sidebar, 3D EU map (and the flat globe it falls back to), filters and date calendar, lab card, assistant chat, test plan, API panel, 3D scene, telemetry panel, delay chart, API docs
 src/data/look.ts          what the design adds to the data: lab photos, short labels, headline figures
+src/data/dates.ts         the dates of the "when" filter
 src/data/site.ts          positions on the site for the 3D view, and the live averages of scene 3
 src/components/lazy.ts    split-out 3D scene and API docs, preloaded one scene ahead
 src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C "Open Lab"), light and dark
@@ -330,54 +333,67 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   system (colour, typography, UI language) and the screens 00 Projects,
   01 Discover, 02 Book, 03 Test, 04 Validate and A1 Log in, light and dark.
   Mohamed's comments on the file decide what is left out.
-- Applied as designed: layout, map (a globe the labs sit on, with pills),
-  photos, sentence filters, lab photo card, test plan with lab photos,
-  floating glass panels, results with verdict, figures against their
-  targets and the delay chart.
 - Left out, as asked in the comments: the TRL choice (Projects) and the TRL
   on the results; the mentor (sidebar box, "Book a call"); "Gold-certified
   lab"; chapters 06 "Go to market" and 07 "Stay connected"; the cost row and
   the SME voucher; the GDPR line in "What we guarantee" (not a guarantee of
-  the GA; latency and frame rate are, T3.3); the 2D site plan of scene 3,
-  which keeps the 3D view. Also left out: email/password and sign-up on the
-  log-in screen. Chapter 05 is called "Results".
-- Added screen: Projects (00), after the sign-in, without TRL and mentor.
-  The director's first step there opens the tunnel project.
+  the GA; latency and frame rate are, T3.3); the 2D site plan of scene 3.
+  Also left out: email/password and sign-up on the log-in screen, and the
+  Assess step. The journey is Discover, Book, Test, Results.
 - Themes: dark is the default (`data-theme="dark"` on `<html>`, the same in
-  the store). The button in the catalogue switches to the light theme, the
-  Figma's cream paper, and back; the director shows it and comes back to
-  dark. The 3D view follows the theme. The light theme takes the place of
-  the high-contrast one.
-- Only what the demo flow needs works. Controls of the mocks that the
-  prototype does not have are drawn, without a function: search, bell,
-  language, project switcher, "Start a new project", "Add to your request",
-  "Adjust", the assistant's suggestions and input, "Pause", the robot camera
-  and VR views, "Share with your team", "Download report (PDF)".
-- The globe keeps the same framing on wide screens (it fits the height and
-  shows more globe on the sides); a lab's label moves to the left when
-  another lab is in its way; the photo strip shows only whole cards.
-- Scene 3: the view switch keeps "3D" selected; "Robot camera" and "VR" are
-  drawn. The robot camera is a photo tile.
-- Live figures in scene 3 are judged on the average so far against the QoS
-  of the booking, as the results are; the last reading is in the tooltip.
-  "What's happening now" shows the three latest events.
-- "What happens next" keeps only the Technical Advisory Board review and the
-  certificate. The verified card shows the per-testbed figures that were in
-  the table, and the conformance suite.
+  the store); the switch at the bottom of the sidebar changes to the light
+  theme and back, and the director shows it on Discover. Light and dark are
+  the same tokens in two modes (`src/styles/tokens.css`): flat white and
+  graphite surfaces, one accent colour for what acts (primary action,
+  selection, focus). The 3D view follows the theme. The light theme takes
+  the place of the high-contrast one.
+- Sign-in: the three identity buttons over a slowed, veiled video of a lab
+  robot (`public/video`).
+- Projects (00), after the sign-in, without TRL and mentor. "Create project"
+  sets the Discover filters from what is being tested; it is front end only
+  (the API has no projects). The director's first step opens the tunnel
+  project.
+- Discover: a 3D map of the EU (MapLibre, `EuMap.tsx`): OpenFreeMap vector
+  tiles (OpenStreetMap data), relief from AWS Open Data elevation tiles,
+  countries outside the EU under a veil. The credits stay written out in the
+  corner, as the OpenStreetMap licence asks. Labs are photo pins, only those
+  that match the filters. The opening flight plays once per project. Without
+  WebGL the flat globe (`TestbedMap.tsx`) is used.
+- Filters as a sentence: capabilities, longest delay and when. "When" has a
+  date-range calendar; it is chosen but does not filter yet, as the
+  catalogue has no availability.
+- Working, but not used in the recording: "Create project", the assistant's
+  input (it always answers with the scripted proposal), "Add to your
+  request" and "Book N labs" (they do not change the proposal), pause (the
+  replay only, no API call), "Run again" after a stop (it calls
+  `POST /experiments/{id}/start`, which the spec allows only from `created`
+  or `paused`; the mock answers 202 anyway), the scene 3 view toggles
+  (details, robot camera, full screen).
+- Drawn, without a function: search, bell, language, "Explore labs",
+  "Adjust", the assistant's suggestions, "Share with your team",
+  "Download report (PDF)".
+- Scene 3: the 3D view fills the screen, with a timeline of the scenario in
+  the title card. Live figures are judged on the average so far against the
+  QoS of the booking, as the results are; the last reading is in the
+  tooltip. "What's happening now" shows the three latest events. The robot
+  camera is a photo tile.
+- Results: "What happens next" keeps only the Technical Advisory Board
+  review and the certificate. The verified card shows the per-testbed
+  figures and the conformance suite.
 - "Behind the portal" keeps the prototype's calls, with what each one did in
-  plain words (`src/api/explain.ts`). In scene 3 it shows the latest calls;
-  in the results only the calls, as the documentation comes next. The
-  documentation opens as a sheet over the results.
-- Light and dark are the same tokens in two modes (`src/styles/tokens.css`).
+  plain words (`src/api/explain.ts`); it can be folded. In scene 3 it shows
+  the latest calls; in the results only the calls, as the documentation
+  comes next. The documentation opens as a sheet over the results.
 - Fonts as in the Figma, self-hosted with `@fontsource`: Bricolage Grotesque
-  (headlines), Instrument Sans (text), DM Mono (labels and data).
-- Cobalt is the one interactive colour (primary action, selection, focus);
-  "Stop safely" uses the Figma's Danger button.
-- Photos are taken from the Figma at the size they have there. Labs without
-  a photo in the Figma show an icon instead.
+  (headlines), Instrument Sans (text), DM Mono (labels and data). Icons are
+  Phosphor (`@phosphor-icons/react`), mapped to the names the app uses in
+  `icons.tsx`.
+- Photos: the Figma's stock library (Unsplash, free licence), placeholders
+  until the partners send photos of their labs. Limerick, Lisbon, Nicosia
+  and Berlin: public-domain / CC0 photos (Wikimedia Commons, rawpixel). The
+  sign-in video is from Pexels (free licence).
 - The 3D view keeps its primitives with a light and a dark palette
-  (`LIGHT` and `DARK` in `TwinScene.tsx`): cobalt robot, cobalt work zones
-  that turn warning amber when a person walks in, Forest Ink sensor posts,
-  warm paper ground on a fine grid.
+  (`LIGHT` and `DARK` in `TwinScene.tsx`); work zones turn warning amber
+  when a person walks in.
 - The logo next to the name is drawn after the Figma symbol (lab V), not
   exported from it: replace `BrandMark` with the exported SVG once final.

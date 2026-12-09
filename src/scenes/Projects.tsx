@@ -9,10 +9,10 @@ import { useDemoStore } from "../store/demoStore";
 import "./Projects.css";
 
 /* Projects — start here, come back here (Figma, page Ideas, direction C,
-   screen 00). The new-project form and the other projects are drawn, without
-   a function: the demo opens the tunnel inspection project and goes on to
-   Discover. Left out on purpose: the readiness (TRL) question and the mentor
-   call. */
+   screen 00). "Create project" sets the catalogue filters from what is being
+   tested (front end only: the API has no projects); the recording opens the
+   tunnel inspection project and goes on to Discover. Left out on purpose:
+   the readiness (TRL) question and the mentor call. */
 
 /* What the user tests decides which labs Discover opens on: each answer is
    a set of catalogue filters ("Not sure yet" shows every lab). */

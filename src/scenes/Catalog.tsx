@@ -11,10 +11,10 @@ import { filterByLatency, filterTestbeds, useDemoStore } from "../store/demoStor
 import "./Catalog.css";
 
 /* Chapter 01 · Discover (Figma, page Ideas, direction C, screen 01). Map
-   first: the globe fills the scene, the filters are a sentence over it, the
-   selected lab opens a photo card; the labs are photo pins on the map. The
-   only the labs that match are on the map; the map is the 3D EU map
-   (EuMap), the flat one only without WebGL. */
+   first: the map fills the scene, the filters are a sentence over it, the
+   selected lab opens a photo card. Only the labs that match are on the map,
+   as photo pins. The map is the 3D EU map (EuMap); the flat globe
+   (TestbedMap) is used only when the 3D map cannot run. */
 export function Catalog() {
   const navigate = useNavigate();
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);

@@ -55,13 +55,17 @@ function ProjectHead({ name, icon }: { name: string; icon: IconName }) {
   const [draft, setDraft] = useState(name);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (!editing) setDraft(name); }, [name, editing]);
   useEffect(() => { if (editing) { inputRef.current?.focus(); inputRef.current?.select(); } }, [editing]);
+
+  // The draft starts from the current name each time editing starts
+  const startEditing = () => {
+    setDraft(name);
+    setEditing(true);
+  };
 
   const commit = () => {
     const next = draft.trim();
     if (next && next !== name) renameProject(next);
-    else setDraft(name);
     setEditing(false);
   };
 
@@ -77,19 +81,19 @@ function ProjectHead({ name, icon }: { name: string; icon: IconName }) {
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === "Enter") commit();
-            if (e.key === "Escape") { setDraft(name); setEditing(false); }
+            if (e.key === "Escape") setEditing(false);
           }}
           aria-label="Project name"
         />
       ) : (
-        <strong className="project-head__name" onDoubleClick={() => setEditing(true)}>{name}</strong>
+        <strong className="project-head__name" onDoubleClick={startEditing}>{name}</strong>
       )}
       <button
         type="button"
         className="project-head__edit"
         aria-label={editing ? "Save project name" : "Edit project name"}
         title={editing ? "Save" : "Rename project"}
-        onClick={() => (editing ? commit() : setEditing(true))}
+        onClick={() => (editing ? commit() : startEditing())}
       >
         <Icon name={editing ? "check" : "pencil"} size={14} />
       </button>

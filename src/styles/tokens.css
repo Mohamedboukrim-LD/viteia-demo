@@ -2,8 +2,8 @@
    (01 Colour, 02 Typography, 03 UI language; dark mode from "Dark mode
    palette" and "06 Applied UI · Dark").
    Light and dark are the same tokens in two modes. Dark is the default
-   (data-theme="dark" on <html>); the button in the catalogue switches to the
-   light, cream-paper theme and back.
+   (data-theme="dark" on <html>); the switch at the bottom of the sidebar
+   changes to the light theme and back.
    Change values here, not in components. Components only use these variables. */
 
 @import "@fontsource/bricolage-grotesque/300.css";
@@ -86,8 +86,7 @@
 
   /* Depth (both themes use the same recipe, only the values change):
      page base, one solid panel colour with a hover step, an inset one step
-     below it, panel shadows, a light from above, a vignette, and the three
-     liquid pools. */
+     below it, panel shadows, a light from above and a vignette. */
   --page: #ffffff;           /* white canvas behind the map */
   --panel: #eff1f5;          /* cards: solid light grey, no edge */
   --panel-hover: #e9ecf1;
@@ -96,10 +95,6 @@
   --panel-shadow-hover: none;
   --top-light: transparent;  /* light mode: no glow, no vignette */
   --vignette: transparent;
-  --liquid-1: rgba(44, 95, 214, 0.03);
-  --liquid-2: rgba(120, 164, 236, 0.05);
-  --liquid-3: rgba(29, 58, 122, 0.02);
-  --map-soft: rgba(100, 140, 190, 0.16); /* soft steel blue, apart from the grey cards */
 
   /* Discover's 3D map (MapLibre reads these once per theme): a natural
      map, soft greens by height, real blue water, shaded relief. Countries
@@ -191,10 +186,6 @@
   --panel-shadow-hover: none;
   --top-light: rgba(191, 223, 245, 0.08);
   --vignette: rgba(8, 9, 10, 0.75);
-  --liquid-1: rgba(150, 196, 236, 0.07);
-  --liquid-2: rgba(70, 122, 190, 0.09);
-  --liquid-3: rgba(191, 223, 245, 0.04);
-  --map-soft: rgba(191, 223, 245, 0.07);
 
   --tooltip-edge: rgba(255, 255, 255, 0.14); /* the same chip, outlined on dark */
 

@@ -350,12 +350,9 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
         });
         mapRef.current = map;
         if (resume) map.jumpTo(resume);
-        map.addControl(new maplibre.AttributionControl({ compact: true }), "bottom-right");
-        // The tile licence (OpenStreetMap, ODbL) needs the credit reachable:
-        // it stays as the small "i" button, folded, and opens on click.
-        const fold = () => box.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-        map.once("idle", fold);
-        map.on("styledata", fold);
+        // The tile licence (OpenStreetMap, ODbL) asks for a visible credit:
+        // it stays written out, small, in the corner.
+        map.addControl(new maplibre.AttributionControl({ compact: false }), "bottom-right");
         map.on("error", (e) => {
           // Tile or glyph hiccups are not fatal; a broken style is
           if (!map?.isStyleLoaded() && String(e.error?.message ?? "").includes("style")) onFail?.();

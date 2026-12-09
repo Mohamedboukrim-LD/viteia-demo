@@ -11,7 +11,7 @@
 
 .geo .maplibregl-canvas { outline: none; }
 
-/* Attribution: required by the tile licence, kept small and quiet */
+/* Attribution: required by the tile licence, always written out, small and quiet */
 .geo .maplibregl-ctrl-attrib {
   margin: 0 6px 4px 0;
   background: transparent;
@@ -21,9 +21,6 @@
 }
 
 .geo .maplibregl-ctrl-attrib a { color: inherit; }
-.geo .maplibregl-ctrl-attrib-button { filter: grayscale(1) opacity(0.5); }
-:root[data-theme="dark"] .geo .maplibregl-ctrl-attrib-button { filter: invert(1) grayscale(1) opacity(0.5); }
-.geo .maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--surface); }
 
 /* Pin: a mini photo of the lab on a short stem, its tip on the point.
    The name floats above on hover, on focus and for the chosen lab. */
