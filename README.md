@@ -376,7 +376,9 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   the title card. Live figures are judged on the average so far against the
   QoS of the booking, as the results are; the last reading is in the
   tooltip. "What's happening now" shows the three latest events. The robot
-  camera is a photo tile.
+  camera is a photo tile, closed when the scene opens (the photo does not
+  match the twin); its toggle shows it. The robot carries no label: its
+  speed and state are in the side panel.
 - Results: "What happens next" keeps only the Technical Advisory Board
   review and the certificate. The verified card shows the per-testbed
   figures and the conformance suite.
