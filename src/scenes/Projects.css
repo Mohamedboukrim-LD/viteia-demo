@@ -4,53 +4,42 @@
   height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(400px, 1fr);
-  grid-template-rows: auto 1fr auto;
+  align-content: start;
   column-gap: var(--space-6);
   row-gap: var(--space-6);
   padding: 40px 44px 28px;
   overflow: hidden;
 }
 
-.projects__head {
-  position: relative;
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.projects__head .title-xl { margin-top: 6px; font-size: 2.75rem; }
-
-.projects__actions { display: flex; gap: var(--space-3); }
 
 /* Start a new project */
 .new-project {
   position: relative;
   align-self: start;
   display: grid;
-  gap: 20px;
+  gap: 22px;
   padding: 28px;
   border-radius: 24px;
 }
 
+/* The page's question is the card's title */
 .new-project__title {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0;
-  font-family: var(--font);
-  font-size: 1.25rem;
-  font-weight: 600;
-  letter-spacing: 0;
+  margin: 0 0 4px;
+  font-size: 2rem;
 }
 
 .field { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
 
 .field__q { padding: 0; font-weight: 500; }
 
-/* Text input and textarea share one shape: 14 px radius, same padding */
-.field__input,
-.field textarea {
+/* A legend is not a grid item, so the field's gap does not reach it */
+legend.field__q { margin-bottom: 14px; }
+
+
+/* Text input and textarea are one control (.field__input): same shape, same
+   hover, same focus. The focus ring is drawn here, not by the global
+   :focus-visible rule, so the two can never differ. */
+.field__input {
   width: 100%;
   box-sizing: border-box;
   padding: 12px 16px;
@@ -63,104 +52,101 @@
 }
 
 .field__input { min-height: 48px; }
-.field textarea { resize: none; }
+textarea.field__input { resize: none; }
 
-.field__input::placeholder, .field textarea::placeholder { color: var(--ink-faint); }
+.field__input::placeholder { color: var(--ink-faint); }
 
-.field__input:hover, .field textarea:hover { border-color: var(--ink-faint); }
+.field__input:hover { border-color: var(--ink-faint); }
 
-.field__input:focus, .field textarea:focus {
+.field__input:focus,
+.field__input:focus-visible {
+  outline: none;
   border-color: var(--action);
   box-shadow: 0 0 0 3px var(--action-soft);
 }
 
-.choices {
+/* Capability tiles: four across, icon on top, name below; several can be
+   on. On: action border and tint, a filled icon and a check in the corner.
+   Plain colour changes only, no motion and no shadow. */
+.tiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
 
-.choice {
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+.tile {
   position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: start;
+  justify-items: start;
   gap: 10px;
-  min-height: 50px;
-  padding: 0 12px 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
+  min-height: 92px;
+  padding: 14px 14px 12px;
+  border: 1.5px solid transparent;
+  border-radius: 16px;
+  background: var(--inset);
   color: var(--ink);
-  font-size: var(--text-s);
+  font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease, transform 0.2s var(--ease);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.choice__icon {
-  position: relative;
-  flex: none;
+.tile:hover { border-color: var(--line-strong); }
+.tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: none; }
+
+.tile__icon {
   display: grid;
   place-items: center;
-  transition: transform 0.35s var(--ease), color 0.25s ease;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-soft);
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.choice__label { flex: 1; min-width: 0; }
+.tile__label { font-size: var(--text-s); font-weight: 500; line-height: 1.3; }
 
-.choice:hover:not(.choice--on) { border-color: var(--line-strong); }
-.choice:hover .choice__icon { transform: scale(1.1); }
-.choice:active { transform: scale(0.97); }
-.choice:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
-
-.choice--on {
-  border-color: var(--action);
-  background: var(--action-soft);
-  color: var(--action);
-  animation: choice-pop 0.45s var(--ease);
-}
-
-.choice--on .choice__icon { animation: choice-icon 0.5s var(--ease); }
-
-
-/* Ripple from the click point, once, as the chip turns on */
-.choice::after {
-  content: "";
+.tile__check {
   position: absolute;
-  z-index: -1;
-  left: var(--x, 50%);
-  top: var(--y, 50%);
-  width: 12px;
-  height: 12px;
-  margin: -6px 0 0 -6px;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--action);
+  color: var(--action-ink);
   opacity: 0;
-  pointer-events: none;
 }
 
-.choice--on::after { animation: choice-ripple 0.6s ease-out; }
-
-@keyframes choice-pop {
-  0% { transform: scale(0.97); }
-  55% { transform: scale(1.02); }
-  100% { transform: scale(1); }
+.tile--on {
+  border-color: var(--action);
+  background: color-mix(in srgb, var(--action) 9%, var(--inset));
 }
 
-@keyframes choice-icon {
-  0% { transform: scale(1) rotate(0); }
-  40% { transform: scale(1.25) rotate(-8deg); }
-  100% { transform: scale(1) rotate(0); }
+.tile--on .tile__icon { background: var(--action); color: var(--action-ink); }
+.tile--on .tile__check { opacity: 1; }
+
+/* Delay and timing: the same segments as Discover's search bar, flat on
+   the card; menus open upwards so they never run off the screen */
+.searchbar--inset {
+  width: 100%;
+  height: 60px;
+  border-color: transparent;
+  background: var(--inset);
+  box-shadow: none;
 }
 
-@keyframes choice-ripple {
-  0% { transform: scale(0); opacity: 0.35; }
-  100% { transform: scale(40); opacity: 0; }
-}
+.searchbar--inset .menu { top: auto; bottom: calc(100% + 10px); transform-origin: 0 100%; }
 
-.new-project__foot { display: flex; align-items: center; justify-content: flex-end; margin-top: 4px; }
+:root[data-theme="dark"] .searchbar--inset { border-color: transparent; box-shadow: none; }
+
+.new-project__foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: 4px; }
+
+
 
 /* Your projects */
 .my-projects { position: relative; display: grid; gap: var(--space-3); align-content: start; }
@@ -263,22 +249,6 @@
   .project__cta { opacity: 1; transform: none; }
 }
 
-/* Funded by the EU */
-.eu-bar {
-  position: relative;
-  grid-column: 2;
-  justify-self: end;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0;
-  padding: 0;
-  color: var(--ink-soft);
-  font-size: var(--text-s);
-}
-
-.eu-bar span { display: grid; font-weight: 500; }
-
 /* Both themes: a flat page colour, no gradients; every panel one solid
    surface with no border. Values come from the depth tokens. */
 .projects {
@@ -303,6 +273,18 @@
 }
 
 /* Inputs and chips: one step below the panel */
-.projects .field__input,
-.projects textarea,
-.projects .choice:not(.choice--on) { background: var(--inset); }
+.projects .field__input { background: var(--inset); }
+
+/* The card's bar takes the background of the inputs and tiles */
+.projects .searchbar--inset {
+  --sb-bg: var(--inset);
+  --sb-hover: color-mix(in srgb, var(--ink) 5%, var(--inset));
+  background: var(--sb-bg);
+}
+
+/* Dark: the search bar's own dark colour is more specific; the card's bar
+   keeps the tiles' background */
+:root[data-theme="dark"] .projects .searchbar--inset {
+  --sb-bg: var(--inset);
+  --sb-hover: color-mix(in srgb, #fff 5%, var(--inset));
+}

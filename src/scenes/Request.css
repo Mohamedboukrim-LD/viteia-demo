@@ -15,7 +15,7 @@
   min-height: 0;
 }
 
-.request__head { display: grid; gap: 8px; }
+.request__head { display: grid; gap: 14px; }
 .request__head .title-xl { font-size: 2.5rem; }
 
 .request__side {
@@ -26,8 +26,6 @@
 }
 
 .request__side > .plan { flex: none; }
-.request__side > .api { flex: 1 1 auto; min-height: 120px; }
-.request__side > .api.api--collapsed { flex: none; min-height: 0; }
 
 .request__waiting {
   margin: 0;

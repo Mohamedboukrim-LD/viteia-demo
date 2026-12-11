@@ -3,6 +3,13 @@
    components, keeping call-sites (<Icon name="shield" />) unchanged. */
 import type { SVGProps } from "react";
 import {
+  Code,
+  DotsSixVertical,
+  Atom,
+  CubeFocus,
+  CalendarDots,
+  Cube,
+  Timer,
   ArrowRight,
   Bell,
   Book,
@@ -27,6 +34,7 @@ import {
   Gauge,
   Globe,
   Headset,
+  GoogleCardboardLogo,
   IdentificationCard,
   MagnifyingGlass,
   MapPin,
@@ -55,6 +63,9 @@ import {
   Warning,
   WifiHigh,
   X,
+  Copy,
+  ArrowCounterClockwise,
+  DotsThree,
   type Icon as PhosphorIconComponent,
 } from "@phosphor-icons/react";
 
@@ -90,6 +101,7 @@ const ICONS = {
   shield: ShieldCheck,
   wifi: WifiHigh,
   headset: Headset,
+  vr: GoogleCardboardLogo,
   cone: TrafficCone,
   pause: Pause,
   pencil: PencilSimple,
@@ -111,6 +123,16 @@ const ICONS = {
   exitFullscreen: CornersIn,
   pulse: Pulse,
   camera: VideoCamera,
+  cube: Cube,
+  timer: Timer,
+  calendarDots: CalendarDots,
+  cubeFocus: CubeFocus,
+  atom: Atom,
+  code: Code,
+  grip: DotsSixVertical,
+  copy: Copy,
+  restart: ArrowCounterClockwise,
+  more: DotsThree,
 } satisfies Record<string, PhosphorIconComponent>;
 
 export type IconName = keyof typeof ICONS;

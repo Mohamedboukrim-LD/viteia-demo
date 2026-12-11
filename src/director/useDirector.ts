@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { DEV_MODE_PATHS, useApiWidget } from "../store/apiWidget";
 import { useDemoStore } from "../store/demoStore";
 import { SCENE_ORDER, steps } from "./steps";
 
@@ -47,6 +48,9 @@ export function useDirector() {
       }
 
       if (e.key === "d" || e.key === "D") setHint((on) => !on);
+
+      // A shows or hides developer mode, on the steps that have it
+      if ((e.key === "a" || e.key === "A") && DEV_MODE_PATHS.includes(pathname)) useApiWidget.getState().toggle();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

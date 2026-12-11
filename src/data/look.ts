@@ -1,4 +1,5 @@
 import type { Domain, Testbed } from "../api/client";
+import type { IconName } from "../components/icons";
 import antenna from "../assets/photos/antenna.jpg";
 import cellTower from "../assets/photos/cell-tower.jpg";
 import hpcCluster from "../assets/photos/hpc-cluster.jpg";
@@ -15,7 +16,9 @@ import weatherSensors from "../assets/photos/weather-sensors.jpg";
    the API does not carry: photos, short labels, names of countries.
    Photos: the Figma's stock library (Unsplash, free licence), placeholders
    until the partners send photos of their labs. Limerick, Lisbon, Nicosia
-   and Berlin: public-domain / CC0 photos (Wikimedia Commons, rawpixel). */
+   and Berlin: public-domain / CC0 photos (Wikimedia Commons, rawpixel).
+   Oulu's antenna: Vally Mulford on Unsplash (Unsplash License),
+   unsplash.com/photos/FYxMjNEOxCo, 1200 × 720 for sharp retina cards. */
 
 export const PHOTOS = { antenna, robotArmLab, robotDog, sofiaRobot, tunnel, vrOrange, vrWoman };
 
@@ -45,6 +48,17 @@ export const DOMAIN_LABEL: Record<Domain, string> = {
   simulation: "Simulation",
 };
 
+/* One icon per capability (Phosphor), for the new-project tiles and the sidebar */
+export const DOMAIN_ICON: Record<Domain, IconName> = {
+  digital_twin: "cubeFocus",
+  xr: "headset",
+  robotics: "robot",
+  "5g": "antenna",
+  hpc: "chip",
+  iot: "wifi",
+  simulation: "atom",
+};
+
 /* Short form, for tags and map pills */
 export const DOMAIN_SHORT: Record<Domain, string> = {
   digital_twin: "Digital twin",
@@ -56,7 +70,7 @@ export const DOMAIN_SHORT: Record<Domain, string> = {
   simulation: "Simulation",
 };
 
-/* Lower case, inside the filter sentence ("I need robotics and 5G") */
+/* Lower case, inside the assistant's sentences ("needs a digital twin and 5G") */
 export const DOMAIN_WORD: Record<Domain, string> = {
   digital_twin: "a digital twin",
   xr: "XR",
@@ -66,6 +80,12 @@ export const DOMAIN_WORD: Record<Domain, string> = {
   iot: "IoT sensors",
   simulation: "simulation",
 };
+
+/** "a", "a or b", "a, b or c" (conjunction: "and" or "or") */
+export function joinWords(words: string[], conjunction: "and" | "or"): string {
+  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} ${conjunction} ${words[words.length - 1]}`;
+}
+
 
 const regions = typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
 export const countryName = (code: string) => regions?.of(code) ?? code;
@@ -92,11 +112,6 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("");
-
-export function greeting(date = new Date()): string {
-  const h = date.getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
 
 /** Seconds as mm:ss, for run clocks and event times. */
 export function clock(seconds: number): string {

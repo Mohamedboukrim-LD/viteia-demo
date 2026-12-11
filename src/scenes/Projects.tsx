@@ -2,40 +2,46 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Domain } from "../api/client";
 import { forgetMapCamera, preloadEuMap } from "../components/euMapLoad";
-import { EuFlag, Icon, type IconName } from "../components/icons";
+import { Icon, type IconName } from "../components/icons";
 import { PROJECT_NAME } from "../components/Shell";
-import { PHOTOS, greeting } from "../data/look";
-import { useDemoStore } from "../store/demoStore";
+import { DOMAIN_ICON, DOMAIN_LABEL, PHOTOS } from "../data/look";
+import { useDemoStore, type When, type WhenRange } from "../store/demoStore";
+import { DelaySegment, WhenSegment } from "../components/TestbedFilters";
 import "./Projects.css";
 
-/* Projects — start here, come back here (Figma, page Ideas, direction C,
-   screen 00). "Create project" sets the catalogue filters from what is being
-   tested (front end only: the API has no projects); the recording opens the
+/* Projects: start here, come back here (Figma, page Ideas, direction C,
+   screen 00). "Create project" sets the catalogue filters (capabilities,
+   delay, when) from the form (front end only: the API has no projects); the recording opens the
    tunnel inspection project and goes on to Discover. Left out on purpose:
    the readiness (TRL) question and the mentor call. */
 
-/* What the user tests decides which labs Discover opens on: each answer is
-   a set of catalogue filters ("Not sure yet" shows every lab). */
-const TESTING: { label: string; icon: IconName; domains: Domain[]; photo: string }[] = [
-  { label: "A robot or machine", icon: "robot", domains: ["robotics", "digital_twin"], photo: PHOTOS.robotDog },
-  { label: "An XR or VR app", icon: "headset", domains: ["xr"], photo: PHOTOS.vrOrange },
-  { label: "An AI model", icon: "chip", domains: ["hpc", "simulation"], photo: PHOTOS.robotArmLab },
-  { label: "An IoT device", icon: "wifi", domains: ["iot"], photo: PHOTOS.antenna },
-  { label: "A 5G service", icon: "antenna", domains: ["5g"], photo: PHOTOS.antenna },
-  { label: "Not sure yet", icon: "compass", domains: [], photo: PHOTOS.tunnel },
-];
+const DOMAINS = Object.keys(DOMAIN_LABEL) as Domain[];
+
+/* The photo of a created project, from its first capability */
+const DOMAIN_PHOTO: Partial<Record<Domain, string>> = {
+  robotics: PHOTOS.robotDog,
+  digital_twin: PHOTOS.robotDog,
+  xr: PHOTOS.vrOrange,
+  hpc: PHOTOS.robotArmLab,
+  simulation: PHOTOS.robotArmLab,
+  iot: PHOTOS.antenna,
+  "5g": PHOTOS.antenna,
+};
 
 type ProjectCard = { name: string; photo: string; link: string; open?: () => void };
 
 export function Projects() {
   const navigate = useNavigate();
-  const principal = useDemoStore((s) => s.principal);
   const created = useDemoStore((s) => s.project);
   const createProject = useDemoStore((s) => s.createProject);
-  const name = principal?.displayName ?? principal?.subject ?? "";
-  const [testing, setTesting] = useState(TESTING[0].label);
   const [projectName, setProjectName] = useState("");
-  const [description, setDescription] = useState("");
+  // What is being tested: the catalogue's capabilities, several at once, or
+  // "not sure yet" (every lab). The same choices as Discover's filter.
+  const [domains, setDomains] = useState<Domain[]>([]);
+  const [unsure, setUnsure] = useState(false);
+  const [maxLatency, setMaxLatency] = useState<number | null>(null);
+  const [when, setWhen] = useState<When>("anytime");
+  const [whenRange, setWhenRange] = useState<WhenRange | null>(null);
 
   // Discover's 3D map loads while the user fills in the form
   useEffect(() => preloadEuMap(), []);
@@ -47,17 +53,29 @@ export function Projects() {
     navigate("/catalog");
   };
 
+  const toggleDomain = (d: Domain) => {
+    setUnsure(false);
+    setDomains((ds) => (ds.includes(d) ? ds.filter((x) => x !== d) : [...ds, d]));
+  };
+  const pickUnsure = () => {
+    setDomains([]);
+    setUnsure((u) => !u);
+  };
+
+  // "Create project" waits for the two answers the project needs: a name and
+  // what is being tested. Delay and when are optional (any delay, anytime).
+  const named = projectName.trim().length > 0;
+  const chosen = domains.length > 0 || unsure;
+  const ready = named && chosen;
+
   const create = (e: FormEvent) => {
     e.preventDefault();
-    const choice = TESTING.find((c) => c.label === testing) ?? TESTING[0];
-    createProject(
-      { name: projectName.trim() || "Untitled project", testing: choice.label, description: description.trim() },
-      choice.domains,
-    );
+    if (!ready) return;
+    createProject({ name: projectName.trim(), domains }, { maxLatency, when, whenRange: when === "custom" ? whenRange : null });
     enter();
   };
 
-  const createdPhoto = TESTING.find((c) => c.label === created?.testing)?.photo ?? PHOTOS.tunnel;
+  const createdPhoto = (created?.domains[0] && DOMAIN_PHOTO[created.domains[0]]) || PHOTOS.tunnel;
   const projects: ProjectCard[] = [
     ...(created ? [{ name: created.name, photo: createdPhoto, link: "Continue", open: enter }] : []),
     { name: PROJECT_NAME, photo: PHOTOS.sofiaRobot, link: "Continue", open: enter },
@@ -68,21 +86,11 @@ export function Projects() {
   return (
     <div className="projects">
 
-      <header className="projects__head">
-        <div>
-          <p className="chapter">{greeting()}, {name}</p>
-          <h1 className="title-xl">What do you want to test next?</h1>
-        </div>
-        <div className="projects__actions">
-          <span className="icon-btn"><Icon name="bell" /></span>
-        </div>
-      </header>
-
-      <form className="new-project glass" aria-label="Start a new project" onSubmit={create}>
-        <h2 className="new-project__title">Start a new project</h2>
+      <form className="new-project" aria-labelledby="new-project-title" onSubmit={create}>
+        <h1 id="new-project-title" className="new-project__title">What do you want to test next?</h1>
 
         <label className="field">
-          <span className="field__q">Give it a name</span>
+          <span className="field__q">Project name</span>
           <input
             className="field__input"
             type="text"
@@ -93,42 +101,39 @@ export function Projects() {
         </label>
 
         <fieldset className="field">
-          <legend className="field__q">What are you testing?</legend>
-          <div className="choices">
-            {TESTING.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                className={`choice${testing === c.label ? " choice--on" : ""}`}
-                aria-pressed={testing === c.label}
-                onClick={(e) => {
-                  // Ripple starts where the pointer hit (centre for keyboard)
-                  const r = e.currentTarget.getBoundingClientRect();
-                  const x = e.clientX ? e.clientX - r.left : r.width / 2;
-                  const y = e.clientY ? e.clientY - r.top : r.height / 2;
-                  e.currentTarget.style.setProperty("--x", `${x}px`);
-                  e.currentTarget.style.setProperty("--y", `${y}px`);
-                  setTesting(c.label);
-                }}
-              >
-                <span className="choice__icon"><Icon name={c.icon} /></span>
-                <span className="choice__label">{c.label}</span>
-              </button>
+          <legend className="field__q">
+            What are you testing?
+          </legend>
+          <div className="tiles">
+            {DOMAINS.map((d) => (
+              <Tile key={d} icon={DOMAIN_ICON[d]} label={DOMAIN_LABEL[d]} on={domains.includes(d)} onClick={() => toggleDomain(d)} />
             ))}
+            <Tile icon="compass" label="Not sure yet" on={unsure} onClick={pickUnsure} />
           </div>
         </fieldset>
 
-        <label className="field">
-          <textarea
-            rows={2}
-            placeholder="Describe it in a sentence (optional) — e.g. “A four-legged robot that inspects tunnels on construction sites.”"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
+        <div className="field">
+          <span className="field__q" id="new-project-needs">
+            Delay and timing
+          </span>
+          <div className="searchbar searchbar--inset" role="group" aria-labelledby="new-project-needs">
+            <DelaySegment value={maxLatency} onChange={setMaxLatency} />
+            <WhenSegment
+              when={when}
+              range={whenRange}
+              onWhen={setWhen}
+              onRange={(r) => {
+                setWhenRange(r);
+                setWhen("custom");
+              }}
+            />
+          </div>
+        </div>
 
         <div className="new-project__foot">
-          <button type="submit" className="btn btn--primary">Create project</button>
+          <button type="submit" className="btn btn--primary new-project__go" disabled={!ready}>
+            Create project <Icon name="arrowRight" size={16} />
+          </button>
         </div>
       </form>
 
@@ -160,11 +165,22 @@ export function Projects() {
           </article>
         ))}
       </section>
-
-      <p className="eu-bar">
-        <EuFlag />
-        <span>Funded by the European Union</span>
-      </p>
     </div>
+  );
+}
+
+/* A capability tile: icon on top, name below; on, it fills with the action
+   colour and shows a check. Several can be on at once. */
+function Tile({ icon, label, on, onClick }: { icon: IconName; label: string; on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`tile${on ? " tile--on" : ""}`} aria-pressed={on} onClick={onClick}>
+      <span className="tile__icon">
+        <Icon name={icon} size={20} />
+      </span>
+      <span className="tile__label">{label}</span>
+      <span className="tile__check" aria-hidden="true">
+        <Icon name="check" size={12} />
+      </span>
+    </button>
   );
 }

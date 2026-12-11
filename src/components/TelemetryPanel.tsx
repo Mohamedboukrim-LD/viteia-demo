@@ -3,6 +3,8 @@ import { clock } from "../data/look";
 import { PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
 import { averageSoFar } from "../data/site";
 import type { ReplayState } from "../telemetry/useReplay";
+import type { useMovable } from "../scenes/useMovable";
+import { Icon, type IconName } from "./icons";
 import "./TelemetryPanel.css";
 
 type Props = {
@@ -11,7 +13,17 @@ type Props = {
   injected: { t: number; message: string }[];
   testbedNames: string[];
   running: boolean;
+  // The scenario plays, is paused, or has ended
+  live: "live" | "paused" | "ended";
+  // The header is the handle (useMovable): drag it, arrow keys nudge it, a
+  // double click docks the panel back on the right
+  handle: ReturnType<typeof useMovable>["handle"];
+  onClose: () => void;
 };
+
+type Kind = "start" | "alarm" | "info" | "obstacle";
+
+const EVENT_ICON: Record<Kind, IconName> = { start: "play", alarm: "warning", info: "robot", obstacle: "cone" };
 
 type Tone = "ok" | "warn" | "quiet";
 
@@ -42,20 +54,18 @@ const zoneName = (id: string) => `zone ${id.split("-").pop()}`;
    for each figure whether it is fine, against the QoS of the booking. The
    connection and the VR view are judged on the average so far, as the
    results are; the last reading is in the tooltip. */
-export function TelemetryPanel({ replay, samples, injected, testbedNames, running }: Props) {
+export function TelemetryPanel({ replay, samples, injected, testbedNames, running, live, handle, onClose }: Props) {
+  // Everything so far, newest first; the list scrolls when it grows
   const feed = [
-    { t: 0, message: `The test started on ${testbedNames.join(" and ")}.`, tone: "ok" as Tone, key: "start" },
+    { t: 0, message: `The test started on ${testbedNames.join(" and ")}.`, kind: "start" as Kind, key: "start" },
     ...replay.events.map((e) => ({
       t: e.t,
       message: e.message,
-      tone: (e.severity === "info" ? "quiet" : "warn") as Tone,
+      kind: (e.severity === "info" ? "info" : "alarm") as Kind,
       key: `d-${e.t}-${e.type}`,
     })),
-    ...injected.map((e, i) => ({ t: e.t, message: e.message, tone: "warn" as Tone, key: `i-${i}` })),
-  ]
-    .sort((a, b) => b.t - a.t)
-    // The three latest, as in the design; the full list is in the results.
-    .slice(0, 3);
+    ...injected.map((e, i) => ({ t: e.t, message: e.message, kind: "obstacle" as Kind, key: `i-${i}` })),
+  ].sort((a, b) => b.t - a.t);
 
   const robot = replay.latest[TWIN_TESTBED_ID]?.metrics;
   const xr = Object.values(replay.latest).find((s) => s?.metrics.frameRate !== undefined);
@@ -77,23 +87,48 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
   const alarmZone = replay.alarm?.zoneId;
 
   return (
-    <section className="telemetry glass" aria-label="Live telemetry">
+    <section className="telemetry" aria-label="Live data">
       {replay.alarm && (
         <p role="alert" className="sr-only">
           {replay.alarm.message}
         </p>
       )}
-      <h2 className="telemetry__title">What’s happening now</h2>
-      <ol className="telemetry__feed" aria-live="polite">
-        {feed.map((e) => (
-          <li key={e.key} className={`telemetry__event telemetry__event--${e.tone}`}>
-            <time className="telemetry__time">{clock(e.t)}</time>
-            <p>{e.message}</p>
-          </li>
-        ))}
-      </ol>
+      <header
+        className="telemetry__head"
+        tabIndex={0}
+        aria-label="Live data panel: drag, or use the arrow keys, to move it. Double click to dock it on the right."
+        {...handle}
+      >
+        <Icon name="grip" size={16} className="telemetry__grip" />
+        <h2 className="telemetry__heading">Live data</h2>
+        {live !== "ended" && (
+          <span className={`live-tag live-tag--${live}`}>{live === "live" ? "Live" : "Paused"}</span>
+        )}
+        <button type="button" className="close-btn" aria-label="Close live data" onClick={onClose}>
+          <Icon name="x" size={16} />
+        </button>
+      </header>
 
-      <h2 className="telemetry__title">How it’s going</h2>
+      <div className="telemetry__body">
+        <h3 className="telemetry__title">
+          What’s happening
+          <span className="telemetry__count">{feed.length}</span>
+        </h3>
+        <ol className="telemetry__feed" aria-live="polite">
+          {feed.map((e, i) => (
+            <li key={e.key} className={`telemetry__event telemetry__event--${e.kind}${i === 0 ? " telemetry__event--latest" : ""}`}>
+              <span className="telemetry__pin" aria-hidden="true">
+                <Icon name={EVENT_ICON[e.kind]} size={12} />
+              </span>
+              <p>{e.message}</p>
+              <time className="telemetry__time">{clock(e.t)}</time>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="telemetry__foot">
+      <h3 className="telemetry__title">How it’s going</h3>
       <dl className="telemetry__metrics">
         <Metric
           label="Connection to robot"
@@ -126,6 +161,7 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
           tone={alarmZone ? "warn" : "ok"}
         />
       </dl>
+      </div>
     </section>
   );
 }

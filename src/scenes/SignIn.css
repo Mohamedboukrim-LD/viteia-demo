@@ -1,6 +1,7 @@
-/* "Log in — your European identity" (Figma, direction C, 07 Authentication).
-   One centred card on the page: brand and tools on top, the footer below,
-   a quiet map behind everything. */
+/* Log in: the lab video on the left, the login box on the right.
+   Left, the video with the brand and the EU acknowledgement over it; right,
+   the page colour with the tools on top, the box in the middle and the legal
+   links below. */
 .signin {
   position: relative;
   isolation: isolate;
@@ -8,13 +9,24 @@
   height: 100%;
   box-sizing: border-box;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: 32px 48px 28px;
-  background: var(--paper);
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--page);
 }
 
-/* Background video: cover, slightly blurred and desaturated, under a veil
-   in the page colour so the card stays the only thing in focus */
+/* Left: the video, cover, lightly desaturated; a soft dark gradient at the
+   top and the bottom keeps the white brand and EU text readable */
+.signin__visual {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 32px 40px 32px;
+  color: #ffffff;
+  background: #1a1d22;
+}
+
 .signin__video {
   position: absolute;
   inset: 0;
@@ -27,35 +39,22 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scale(1.04);
-  filter: blur(2px) grayscale(0.75) brightness(1.06) contrast(0.88);
+  filter: grayscale(0.4) contrast(0.95);
 }
 
-/* Light veil: cool white, not cream (cream over a grey scene turns muddy).
-   Denser behind the card and along the top and bottom edges, where the
-   header and footer text sit; thin elsewhere so the lab stays crisp. */
 .signin__video::after {
   content: "";
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(238, 242, 247, 0.5) 0%, rgba(238, 242, 247, 0) 16%, rgba(238, 242, 247, 0) 80%, rgba(238, 242, 247, 0.55) 100%),
-    radial-gradient(48% 58% at 50% 52%, rgba(238, 242, 247, 0.62) 0%, rgba(238, 242, 247, 0.44) 100%),
-    rgba(44, 95, 214, 0.05);
+    linear-gradient(180deg, rgba(10, 14, 22, 0.55) 0%, rgba(10, 14, 22, 0) 28%, rgba(10, 14, 22, 0) 62%, rgba(10, 14, 22, 0.7) 100%),
+    rgba(44, 95, 214, 0.08);
 }
-
-:root[data-theme="dark"] .signin__video video { filter: blur(2px) grayscale(0.7) brightness(0.8) contrast(0.95); }
 
 :root[data-theme="dark"] .signin__video::after {
   background:
-    linear-gradient(180deg, rgba(14, 15, 17, 0.70) 0%, rgba(14, 15, 17, 0.84) 100%),
-    rgba(47, 108, 154, 0.10);
-}
-
-.signin__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+    linear-gradient(180deg, rgba(8, 9, 10, 0.62) 0%, rgba(8, 9, 10, 0.12) 28%, rgba(8, 9, 10, 0.12) 62%, rgba(8, 9, 10, 0.78) 100%),
+    rgba(47, 108, 154, 0.1);
 }
 
 .signin__brand {
@@ -68,6 +67,47 @@
   letter-spacing: -0.02em;
 }
 
+/* The mark is ink on the page; on the video it is white (the flask keeps its colour) */
+.signin__brand svg { color: #ffffff; }
+
+.signin__eu {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: var(--text-s);
+}
+
+.signin__eu svg { flex: none; border-radius: 2px; }
+
+.signin__eu span {
+  display: grid;
+  gap: 2px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.signin__eu small {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* Right: the login box on the page colour */
+.signin__panel {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 24px 40px 24px;
+  min-width: 0;
+}
+
+.signin__top { display: flex; justify-content: flex-end; }
+
 .signin__tools {
   display: flex;
   align-items: center;
@@ -75,8 +115,7 @@
 }
 
 /* Header tools: two quiet pills of the same height. Help is text only
-   until hovered; the language pill carries a hairline and a frosted fill
-   because it sits over the video. */
+   until hovered; the language pill carries a hairline. */
 .signin__tool {
   display: inline-flex;
   align-items: center;
@@ -98,9 +137,7 @@
 
 .signin__tool--lang {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--surface) 60%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -112,8 +149,8 @@
   justify-self: center;
   display: grid;
   gap: var(--space-4);
-  width: min(100%, 520px);
-  padding: 40px;
+  width: min(100%, 480px);
+  padding: 36px;
   border: 1px solid var(--line);
   border-radius: 24px;
   background: var(--surface);
@@ -133,6 +170,7 @@
   margin: -4px 0 var(--space-2);
   color: var(--ink-soft);
   font-size: 1.0625rem;
+  text-wrap: balance;
 }
 
 .signin__providers { display: grid; gap: var(--space-3); }
@@ -202,52 +240,23 @@
 
 .signin__foot {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-6);
+  justify-content: flex-end;
   font-size: var(--text-s);
   color: var(--ink-soft);
 }
 
-.signin__eu {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 0;
-}
-
-.signin__eu svg { flex: none; border-radius: 2px; }
-
-.signin__eu span {
-  display: grid;
-  gap: 2px;
-  color: var(--ink);
-  font-weight: 500;
-  line-height: 1.25;
-}
-
-.signin__eu small {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 400;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-
 .signin__links { display: flex; gap: var(--space-6); }
 
-/* Depth, both themes: same recipe as the projects screen (tokens) */
-.signin { background: var(--page); }
-
-.signin::after {
+/* Depth, both themes: same recipe as the projects screen (tokens), on the
+   right-hand panel only */
+.signin__panel::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(70% 45% at 50% -8%, var(--top-light) 0%, transparent 70%),
+    radial-gradient(90% 45% at 50% -8%, var(--top-light) 0%, transparent 70%),
     radial-gradient(130% 100% at 50% 40%, transparent 60%, var(--vignette) 100%);
 }
 
@@ -275,3 +284,11 @@
 .provider:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
 
 .provider:hover:not(:disabled) { background: var(--panel-hover); }
+
+/* Narrow windows: the video becomes a band on top of the box */
+@media (max-width: 880px) {
+  .signin { grid-template-columns: 1fr; grid-template-rows: 150px 1fr; }
+  .signin__visual { padding: 20px 24px; }
+  .signin__eu { display: none; }
+  .signin__panel { padding: 16px 24px 20px; }
+}

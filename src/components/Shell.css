@@ -80,19 +80,6 @@
 
 .sidebar__spacer { flex: 1; }
 
-/* Section label */
-.sidebar__label {
-  margin: 0 0 6px;
-  padding-left: 13px;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-  overflow: hidden;
-}
-
 /* Back to all projects, then the project this journey belongs to */
 .back-link {
   display: flex;
@@ -275,7 +262,6 @@
 .sidebar--collapsed .home-nav__item--on::before,
 .sidebar--collapsed .journey__step--current::before { display: none; }
 
-.sidebar--collapsed .sidebar__label { display: none; }
 .home-nav__item svg { flex: none; color: var(--ink-faint); transition: color 0.2s ease; }
 .home-nav__item:hover:not([aria-disabled]) svg { color: var(--ink-soft); }
 .home-nav__item--on svg,

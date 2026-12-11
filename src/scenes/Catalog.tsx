@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import { EuMap } from "../components/EuMap";
@@ -11,10 +11,24 @@ import { filterByLatency, filterTestbeds, useDemoStore } from "../store/demoStor
 import "./Catalog.css";
 
 /* Chapter 01 · Discover (Figma, page Ideas, direction C, screen 01). Map
-   first: the map fills the scene, the filters are a sentence over it, the
+   first: the map fills the scene, the filters are a search bar over it, the
    selected lab opens a photo card. Only the labs that match are on the map,
    as photo pins. The map is the 3D EU map (EuMap); the flat globe
    (TestbedMap) is used only when the 3D map cannot run. */
+/* A round arrow in the bar; its tooltip names the keyboard shortcut */
+function StepButton({ dir, onClick }: { dir: "prev" | "next"; onClick: () => void }) {
+  const prev = dir === "prev";
+  return (
+    <button type="button" className="stepper__btn has-tip" aria-label={prev ? "Previous lab" : "Next lab"} onClick={onClick}>
+      <Icon name={prev ? "caretLeft" : "caretRight"} size={16} />
+      <span className="tooltip" aria-hidden="true">
+        <strong>{prev ? "Previous lab" : "Next lab"}</strong>
+        <span>Press {prev ? "←" : "→"}</span>
+      </span>
+    </button>
+  );
+}
+
 export function Catalog() {
   const navigate = useNavigate();
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
@@ -52,11 +66,34 @@ export function Catalog() {
   }, [loaded, loadTestbeds]);
 
   const selected = visible.find((t) => t.id === selectedId) ?? null;
+  const position = selected ? visible.indexOf(selected) : -1;
+
+  // Previous / next lab, wrapping round. With no lab open, "next" opens the
+  // first one and "previous" the last.
   const step = (by: number) => {
-    if (!selected || visible.length < 2) return;
-    const i = visible.indexOf(selected);
-    setSelectedId(visible[(i + by + visible.length) % visible.length].id);
+    if (visible.length < 2) return;
+    const next = position < 0 ? (by > 0 ? 0 : visible.length - 1) : (position + by + visible.length) % visible.length;
+    setSelectedId(visible[next].id);
   };
+
+  // Left and right arrow keys browse the labs too, unless the keys belong to
+  // something else: a text field, an open menu, or the map itself (it pans).
+  // The handler reads the latest `step`, so the listener is added once.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable], .menu, .maplibregl-canvas")) return;
+      e.preventDefault();
+      stepRef.current(e.key === "ArrowRight" ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div className="discover">
@@ -91,21 +128,30 @@ export function Catalog() {
           <LabCard
             testbed={selected}
             onClose={() => setSelectedId(null)}
-            onPrev={() => step(-1)}
-            onNext={() => step(1)}
             added={requestLabIds.includes(selected.id)}
             onToggleAdd={() => toggleRequestLab(selected.id)}
           />
         </div>
       )}
 
-      {/* Results summary and the next step, together: how many labs match
-          (the pins on the map), then the next step, which counts the labs in the request */}
-      <div className={`discover__request glass${inRequest.length ? " discover__request--on" : ""}`} aria-live="polite">
+      {/* Browsing and the next step, together: where you are among the labs
+          that match (the pins on the map), with previous and next, then the
+          next step, which counts the labs in the request */}
+      <div className={`discover__request glass${inRequest.length ? " discover__request--on" : ""}`}>
         {loaded && (
-          <span className="match">
-            {visible.length === 0 ? "No labs found, try another filter" : visible.length === 1 ? "1 lab found" : `${visible.length} labs found`}
-          </span>
+          <div className="stepper" role="group" aria-label="Browse labs">
+            {visible.length > 1 && <StepButton dir="prev" onClick={() => step(-1)} />}
+            <span className="match" key={selected?.id ?? "none"} aria-live="polite">
+              {visible.length === 0
+                ? "No labs found, try another filter"
+                : selected && visible.length > 1
+                  ? `Lab ${position + 1} of ${visible.length}`
+                  : visible.length === 1
+                    ? "1 lab found"
+                    : `${visible.length} labs found`}
+            </span>
+            {visible.length > 1 && <StepButton dir="next" onClick={() => step(1)} />}
+          </div>
         )}
         {/* One blue pill: the labs in the request (each removes itself on
             click) and the next step */}
@@ -139,7 +185,7 @@ export function Catalog() {
             </span>
           )}
           <button type="button" className="btn btn--primary go__book" onClick={() => navigate("/request")}>
-            {inRequest.length === 0 ? "Describe your test" : `Book ${inRequest.length === 1 ? "1 lab" : `${inRequest.length} labs`}`}
+            {inRequest.length === 0 ? "Describe your test" : `Continue with ${inRequest.length === 1 ? "1 lab" : `${inRequest.length} labs`}`}
           </button>
         </span>
       </div>

@@ -8,6 +8,7 @@ import { Twin } from "./scenes/Twin";
 import { Results } from "./scenes/Results";
 import { SignIn } from "./scenes/SignIn";
 import { Sidebar } from "./components/Shell";
+import { ApiWidget } from "./components/ApiPanel";
 import { useDemoStore } from "./store/demoStore";
 
 /* Layout of the design (Figma, page Ideas, direction C): the sign-in screen
@@ -42,6 +43,8 @@ export default function App() {
         <div className="stage">
           <Sidebar pathname={pathname} />
           <main className="scene">{routes}</main>
+          {/* "Behind the portal": outside the product, over every scene */}
+          <ApiWidget pathname={pathname} />
         </div>
       )}
       {/* For the presenter only: D shows the next step of the recording */}

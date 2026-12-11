@@ -1,6 +1,6 @@
-import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { ContactShadows, Environment, Grid, Html, Lightformer, Line, OrbitControls, RoundedBox } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import * as THREE from "three";
 import { INTRUDER, SENSORS, WORKERS } from "../data/site";
 import { useDemoStore } from "../store/demoStore";
@@ -9,9 +9,16 @@ import "./TwinScene.css";
 /* The 3D view of the site, built from primitives and lighting only, so the
    scene runs anywhere and needs no external models. In the project this view
    is rendered by the testbed's virtual world platform and embedded in the
-   portal; here it stands in for it (scene 3 labels it "Virtual world"). Each part is a small component, so a GLB
-   model can replace it later without touching the rest. Positions are in
-   metres; the road runs along x. */
+   portal; here it stands in for it (scene 3 labels it "Virtual world"). Each
+   part is a small component, so a GLB model can replace it later without
+   touching the rest. Positions are in metres; the road runs along x.
+
+   Look: a studio "clay" render. The world is matte and neutral, lit by a
+   soft studio environment (light panels, made here, no image to load) and
+   one key light with soft contact shadows; colour is kept for what matters:
+   the robot (the accent blue), the people (high-visibility orange), the work
+   zones and the sensors' status lights. Edges are bevelled, as on a model
+   built in a 3D studio, so the light catches them. */
 
 type Props = {
   robotTarget: { x?: number; y?: number; z?: number } | null;
@@ -25,96 +32,100 @@ type Props = {
   coveredRight?: number;
 };
 
-/* Two palettes from the Figma, direction C "Open Lab": light and dark are
-   the same tokens in two modes, and the view follows the theme chosen in the
-   portal (dark by default). The robot is the accent blue (the one colour that acts),
-   work zones are blue outlines that turn warning amber when a person walks
-   in, sensors are dark posts, the ground is the page colour on a fine grid. */
+/* Two palettes, light and dark, following the portal's theme. */
 const LIGHT = {
-  sky: "#f3f5f9",
-  ground: "#e8ecf2",
-  shoulder: "#dfe4ec",
-  road: "#cfd6e1",
+  sky: "#eef1f6",
+  ground: "#bfd1a3",
+  shoulder: "#d6dbe3",
+  road: "#a9b2bf",
+  kerb: "#d3d9e1",
   lane: "#ffffff",
-  grid: "#dde3ec",
-  gridMajor: "#cfd7e3",
-  rock: "#d6dce5",
-  rockTop: "#b9c4d3",
-  concrete: "#e3e8ef",
-  archBand: "#cdd4df",
-  dark: "#0f1f3d",
-  tunnelGlow: 12,
-  vest: "#ff8a1f",
-  stripe: "#ffffff",
-  helmet: "#ffd21f",
-  skin: "#d9a57a",
-  trousers: "#2a3550",
-  boots: "#0f1f3d",
-  sensor: "#0f1f3d",
-  sensorGlow: 0,
-  post: "#0f1f3d",
-  pole: "#4a5872",
+  grid: "#b2c597",
+  gridMajor: "#a5b98a",
+  hillLow: "#aac18c",
+  hillTop: "#d2d7de",
+  tree: ["#8fae78", "#7c9f68", "#a3bd8b"],
+  trunk: "#8a7663",
+  distant: "#d5dfcb",
+  boulder: "#b8c0cc",
+  concrete: "#dde1e7",
+  concreteDark: "#c2c9d3",
+  tunnel: "#141a26",
+  tunnelGlow: 10,
+  vest: "#ff7a1a",
+  reflective: "#e9edf2",
+  shirt: "#2b3a57",
+  helmet: "#ffc629",
+  skin: "#c99572",
+  trousers: "#33405c",
+  boots: "#1b2232",
+  graphite: "#1f2633",
+  metal: "#aab3c0",
+  sensorLight: "#3d7bff",
   robot: "#2c5fd6",
-  robotLight: "#1d3a7a",
-  robotAccent: "#ffffff",
+  robotJoint: "#1b2232",
+  robotGlass: "#0b1220",
+  robotEye: "#bfe0ff",
   zone: "#2c5fd6",
-  zoneAlert: "#a35a00",
+  zoneAlert: "#d97706",
   cone: "#ff6a13",
-  coneBase: "#0f1f3d",
-  coneStripe: "#ffffff",
-  barrier: ["#c23b22", "#ffffff"],
-  barrierLeg: "#6e7a90",
-  obstacle: "#8e99aa",
-  obstacleTop: "#a6b0bf",
-  hemi: ["#ffffff", "#d5dce7", 1.1] as [string, string, number],
-  fill: { color: "#ffffff", intensity: 0.45 },
-  key: { color: "#ffffff", intensity: 1.8 },
+  coneBase: "#1b2232",
+  barrier: ["#d6402a", "#f4f6f9"],
+  rubble: ["#9aa4b2", "#b3bcc8", "#8792a2"],
+  hemi: ["#ffffff", "#c9d1de", 0.3] as [string, string, number],
+  env: 0.55,
+  key: { color: "#fff4e6", intensity: 2.7 },
+  rim: { color: "#dbe6ff", intensity: 0.6 },
 };
 
 type Palette = typeof LIGHT;
 
 const DARK: Palette = {
-  sky: "#111214",
-  ground: "#1a1b1e",
-  shoulder: "#1e2023",
-  road: "#26282c",
-  lane: "#5c6168",
-  grid: "#232528",
-  gridMajor: "#2a2c30",
-  rock: "#2a2d31",
-  rockTop: "#343a41",
-  concrete: "#3a3d42",
-  archBand: "#44474d",
-  dark: "#0a0b0c",
-  tunnelGlow: 30,
-  vest: "#ff8a1f",
-  stripe: "#eceef1",
-  helmet: "#ffd21f",
-  skin: "#d9a57a",
-  trousers: "#2a2c30",
-  boots: "#0f1012",
-  sensor: "#eceef1",
-  sensorGlow: 0.2,
-  post: "#44474d",
-  pole: "#878c94",
-  robot: "#a9d2ef",
-  robotLight: "#7fb4da",
-  robotAccent: "#1d2a35",
-  zone: "#bfdff5",
-  zoneAlert: "#e8ab5c",
-  cone: "#ff8a1f",
-  coneBase: "#232528",
-  coneStripe: "#eceef1",
-  barrier: ["#f07a64", "#eceef1"],
-  barrierLeg: "#44474d",
-  obstacle: "#44474d",
-  obstacleTop: "#55595f",
-  hemi: ["#8a9aac", "#1a1b1e", 1.4],
-  fill: { color: "#9aa8c0", intensity: 0.7 },
-  key: { color: "#e8e4dc", intensity: 1.7 },
+  sky: "#0e0f11",
+  ground: "#161c18",
+  shoulder: "#1a1c20",
+  road: "#24272c",
+  kerb: "#2c3036",
+  lane: "#6b717a",
+  grid: "#1b231d",
+  gridMajor: "#222c24",
+  hillLow: "#1c261f",
+  hillTop: "#30343b",
+  tree: ["#26382b", "#203126", "#2d4232"],
+  trunk: "#2b2622",
+  distant: "#141a16",
+  boulder: "#2a2e34",
+  concrete: "#3b3f46",
+  concreteDark: "#2c3036",
+  tunnel: "#050608",
+  tunnelGlow: 26,
+  vest: "#ff7a1a",
+  reflective: "#d8dde4",
+  shirt: "#2a3244",
+  helmet: "#ffc629",
+  skin: "#c99572",
+  trousers: "#2a2f3a",
+  boots: "#0f1114",
+  graphite: "#15181d",
+  metal: "#7d8590",
+  sensorLight: "#7cc0ff",
+  robot: "#8fc2ec",
+  robotJoint: "#14171c",
+  robotGlass: "#06080b",
+  robotEye: "#d6eeff",
+  zone: "#a9d4f5",
+  zoneAlert: "#f0a64a",
+  cone: "#ff7a1a",
+  coneBase: "#15181d",
+  barrier: ["#e2563f", "#d9dde3"],
+  rubble: ["#3c4149", "#4a5058", "#33373e"],
+  hemi: ["#8a9aac", "#16181b", 0.6],
+  env: 0.45,
+  key: { color: "#ece6dc", intensity: 1.9 },
+  rim: { color: "#7fa6d9", intensity: 0.9 },
 };
 
-/* Light or dark, from the system setting; updates live when it changes. */
+/* The theme's palette, for every part of the scene */
 const PaletteContext = createContext<Palette>(LIGHT);
 const usePalette = () => useContext(PaletteContext);
 
@@ -130,12 +141,74 @@ const ROUTE_END = 11;
 /* A worker closer than this to the robot is "near": the ring turns amber */
 const NEAR_M = 3;
 
+const smooth = (a: number, b: number, t: number) => {
+  const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
 /* A floating label over an object in the simulation */
 function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "alert" }) {
   return (
     <Html position={position} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
-      <span className={`sim-tag${tone ? ` sim-tag--${tone}` : ""}`}>{children}</span>
+      <span className={`sim-tag${tone ? ` sim-tag--${tone}` : ""}`}>
+        <span className="sim-tag__dot" aria-hidden="true" />
+        {children}
+      </span>
     </Html>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   Ground, road, route */
+
+function Ground() {
+  const C = usePalette();
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
+        <planeGeometry args={[260, 260]} />
+        <meshStandardMaterial color={C.ground} roughness={1} />
+      </mesh>
+      {/* gravel shoulders beside the road */}
+      {[-4.4, 4.4].map((z) => (
+        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.012, z]} receiveShadow>
+          <planeGeometry args={[60, 2.6]} />
+          <meshStandardMaterial color={C.shoulder} roughness={1} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Road() {
+  const C = usePalette();
+  const dashes = useMemo(() => Array.from({ length: 10 }, (_, i) => -26 + i * 4), []);
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[60, 6]} />
+        <meshStandardMaterial color={C.road} roughness={0.92} />
+      </mesh>
+      {/* centre dashes and edge lines */}
+      {dashes.map((x) => (
+        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.004, 0]} receiveShadow>
+          <planeGeometry args={[2, 0.12]} />
+          <meshStandardMaterial color={C.lane} roughness={0.6} />
+        </mesh>
+      ))}
+      {[-2.7, 2.7].map((z) => (
+        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[-9, 0.004, z]} receiveShadow>
+          <planeGeometry args={[42, 0.1]} />
+          <meshStandardMaterial color={C.lane} roughness={0.6} />
+        </mesh>
+      ))}
+      {/* kerbs: a low bevelled edge along both sides, up to the portal */}
+      {[-3.08, 3.08].map((z) => (
+        <RoundedBox key={z} args={[42, 0.08, 0.18]} radius={0.03} smoothness={3} position={[-9, 0.03, z]} receiveShadow>
+          <meshStandardMaterial color={C.kerb} roughness={0.85} />
+        </RoundedBox>
+      ))}
+    </group>
   );
 }
 
@@ -155,158 +228,370 @@ function Route() {
       <Line
         points={[[ROUTE_START, 0.03, 0], [ROUTE_END, 0.03, 0]]}
         color={C.zone}
-        lineWidth={1.5}
+        lineWidth={1.25}
         dashed
-        dashSize={0.5}
-        gapSize={0.35}
+        dashSize={0.32}
+        gapSize={0.28}
         transparent
-        opacity={0.55}
+        opacity={0.6}
       />
-      <mesh ref={trail} rotation={[-Math.PI / 2, 0, 0]} position={[ROUTE_START, 0.025, 0]}>
-        <planeGeometry args={[1, 0.32]} />
-        <meshBasicMaterial color={C.robot} transparent opacity={0.7} />
+      <mesh ref={trail} rotation={[-Math.PI / 2, 0, 0]} position={[ROUTE_START, 0.02, 0]}>
+        <planeGeometry args={[1, 0.22]} />
+        <meshBasicMaterial color={C.robot} transparent opacity={0.55} depthWrite={false} />
       </mesh>
-      {/* start and goal marks */}
+      {/* start and goal: a ring with a dot */}
       {[ROUTE_START, ROUTE_END].map((x) => (
-        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.03, 0]}>
-          <ringGeometry args={[0.28, 0.4, 32]} />
-          <meshBasicMaterial color={C.zone} transparent opacity={0.8} />
-        </mesh>
+        <group key={x} position={[x, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh>
+            <ringGeometry args={[0.3, 0.36, 48]} />
+            <meshBasicMaterial color={C.zone} transparent opacity={0.85} depthWrite={false} />
+          </mesh>
+          <mesh>
+            <circleGeometry args={[0.1, 24]} />
+            <meshBasicMaterial color={C.zone} depthWrite={false} />
+          </mesh>
+        </group>
       ))}
     </group>
   );
 }
 
-/* The robot's lidar: a sweep turning around it and a pulse on the ground */
-function Scanner({ active }: { active: boolean }) {
-  const C = usePalette();
-  const sweep = useRef<THREE.Mesh>(null);
-  const pulse = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }, delta) => {
-    if (sweep.current) sweep.current.rotation.z += delta * (active ? 2.4 : 0.6);
-    if (pulse.current) {
-      const k = (clock.elapsedTime % 1.6) / 1.6;
-      pulse.current.scale.setScalar(0.3 + k * 2.6);
-      (pulse.current.material as THREE.MeshBasicMaterial).opacity = (active ? 0.5 : 0.25) * (1 - k);
+/* ---------------------------------------------------------------------------
+   Tunnel: a concrete headwall with an arched opening and two wing walls,
+   set into a sculpted hill; inside, the lit tube runs into the dark. */
+
+const PORTAL_X = 12;
+const ARCH_R = 3.2; // tube radius; its centre is at y = 0.6, so the crown is at 3.8
+const ARCH_Y = 0.6;
+const FACE_HALF = 5.4; // half the width of the headwall
+const FACE_H = 6.3;
+const WING_LEN = 7; // wing walls run this far out from the face
+const TUBE_LEN = 16;
+
+/* Height of a wing wall's top, along its length (0 at the face, -WING_LEN
+   at its far end): a straight slope, as cast in concrete */
+const wingTop = (x: number) => 0.5 + (FACE_H - 0.7) * Math.min(1, Math.max(0, (x + WING_LEN) / WING_LEN));
+
+/* Height of the hill at (x, z), in the portal's frame (x = 0 at the face).
+   Behind the face it stays above the tube; in front it slopes down behind
+   the wing walls only, so the road and the opening stay clear. */
+function hillHeight(x: number, z: number) {
+  const az = Math.abs(z);
+  const noise =
+    Math.sin(x * 0.42 + z * 0.31) * 0.8 + Math.sin(x * 0.93 - z * 0.71) * 0.45 + Math.sin(z * 1.37 + x * 0.21) * 0.3 + Math.sin(x * 2.1 + z * 1.7) * 0.12;
+  const fall = (1 - smooth(11, 21, az)) * (1 - smooth(17, 29.5, x));
+  let h: number;
+  if (x >= 0) {
+    // behind the face: from the top of the headwall up to the crest
+    h = (FACE_H - 0.4 + 2.4 * smooth(0, 7, x) + noise * smooth(0, 4, x)) * fall;
+  } else {
+    // in front: only beside the wing walls, meeting their tops
+    h = (wingTop(x) - 0.25 + noise * 0.35 * smooth(FACE_HALF + 1, FACE_HALF + 4, az)) * (1 - smooth(FACE_HALF + 2, 16, az) * 0.65) * fall;
+    h *= smooth(-7.5, -WING_LEN + 1, x);
+  }
+  return Math.max(0, h);
+}
+
+/* The hill: a height field around the portal, with the road and the opening cut out. */
+function useHillGeometry(C: Palette) {
+  return useMemo(() => {
+    const X0 = -8;
+    const X1 = 30;
+    const Z = 22;
+    const g = new THREE.PlaneGeometry(X1 - X0, Z * 2, 58, 66).rotateX(-Math.PI / 2).translate((X0 + X1) / 2, 0, 0);
+    const p = g.attributes.position;
+    const low = new THREE.Color(C.hillLow);
+    const top = new THREE.Color(C.hillTop);
+    const colours: number[] = [];
+    const c = new THREE.Color();
+    const keep: boolean[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const az = Math.abs(z);
+      const h = hillHeight(x, z);
+      p.setY(i, h);
+      keep.push(!(x < 0.05 && az < FACE_HALF + 0.35));
+      // grass on the lower slopes, rock towards the crest
+      c.copy(low).lerp(top, smooth(3.5, 8.5, h));
+      colours.push(c.r, c.g, c.b);
     }
-  });
-  return (
-    <group position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-      <mesh ref={sweep}>
-        <circleGeometry args={[3, 40, 0, 0.7]} />
-        <meshBasicMaterial color={C.zone} transparent opacity={0.16} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh ref={pulse}>
-        <ringGeometry args={[0.95, 1, 48]} />
-        <meshBasicMaterial color={C.zone} transparent opacity={0.4} depthWrite={false} />
-      </mesh>
-    </group>
-  );
+    // no ground over the road and the opening: drop those triangles
+    const index = g.index!;
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) {
+      const a = index.getX(i);
+      const b = index.getX(i + 1);
+      const d = index.getX(i + 2);
+      if (keep[a] && keep[b] && keep[d]) kept.push(a, b, d);
+    }
+    g.setIndex(kept);
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+    g.computeVertexNormals();
+    return g;
+  }, [C.hillLow, C.hillTop]);
 }
 
-function Ground() {
-  const C = usePalette();
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
-        <planeGeometry args={[120, 80]} />
-        <meshStandardMaterial color={C.ground} roughness={1} />
-      </mesh>
-      {[-4.2, 4.2].map((z) => (
-        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, z]} receiveShadow>
-          <planeGeometry args={[60, 2.4]} />
-          <meshStandardMaterial color={C.shoulder} roughness={1} />
-        </mesh>
-      ))}
-    </group>
-  );
+/* The headwall: a slab with the arched opening cut out, bevelled */
+function useHeadwallGeometry() {
+  return useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(-FACE_HALF, 0);
+    s.lineTo(-ARCH_R, 0);
+    s.lineTo(-ARCH_R, ARCH_Y);
+    s.absarc(0, ARCH_Y, ARCH_R, Math.PI, 0, true);
+    s.lineTo(ARCH_R, 0);
+    s.lineTo(FACE_HALF, 0);
+    s.lineTo(FACE_HALF, FACE_H);
+    s.lineTo(-FACE_HALF, FACE_H);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.9, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 3, curveSegments: 64 });
+  }, []);
 }
 
-function Road() {
-  const C = usePalette();
-  const dashes = useMemo(() => Array.from({ length: 14 }, (_, i) => -26 + i * 4), []);
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <planeGeometry args={[60, 6]} />
-        <meshStandardMaterial color={C.road} roughness={0.95} />
-      </mesh>
-      {dashes.map((x) => (
-        <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.005, 0]}>
-          <planeGeometry args={[2, 0.14]} />
-          <meshStandardMaterial color={C.lane} />
-        </mesh>
-      ))}
-      {[-2.85, 2.85].map((z) => (
-        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, z]}>
-          <planeGeometry args={[60, 0.12]} />
-          <meshStandardMaterial color={C.lane} />
-        </mesh>
-      ))}
-    </group>
-  );
+/* A wing wall: its top steps down from the face to the road side */
+function useWingGeometry() {
+  return useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(-WING_LEN, 0);
+    s.lineTo(0, 0);
+    for (let x = 0; x >= -WING_LEN; x -= 0.25) s.lineTo(x, wingTop(x));
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.5, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+  }, []);
 }
 
 function TunnelEntrance() {
   const C = usePalette();
-  // The hill and the concrete face are built in pieces around a 6.4 m wide,
-  // 3.8 m high opening, so the tube and its lights are really visible.
-  const R = 3.2; // tube radius; its centre is at y = 0.6, so the crown is at 3.8
+  const hill = useHillGeometry(C);
+  const headwall = useHeadwallGeometry();
+  const wing = useWingGeometry();
+  useEffect(() => () => hill.dispose(), [hill]);
+  useEffect(() => () => headwall.dispose(), [headwall]);
+  useEffect(() => () => wing.dispose(), [wing]);
+  const lamps = useMemo(() => Array.from({ length: 7 }, (_, i) => 1.2 + i * 2), []);
   return (
-    <group position={[12, 0, 0]}>
-      {/* hillside around the opening: left, right and above */}
-      {([[9, 2.5, 8.2, 18, 5, 9.6], [9, 2.5, -8.2, 18, 5, 9.6], [9, 4.4, 0, 18, 1.2, 6.8]] as const).map(([x, y, z, w, h, d]) => (
-        <mesh key={`${y}${z}`} position={[x, y, z]} castShadow receiveShadow>
-          <boxGeometry args={[w, h, d]} />
-          <meshStandardMaterial color={C.rock} roughness={1} />
+    <group position={[PORTAL_X, 0, 0]}>
+      {/* faceted, like a sculpted terrain model */}
+      <mesh geometry={hill} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={1} flatShading />
+      </mesh>
+      {/* rock outcrops on the slopes */}
+      {([[4, 7.4, -6, 1.6], [9, 8.2, 3, 1.9], [6, 7, 8.5, 1.4], [14, 7.6, -2, 1.7], [-3.5, 2.4, -8.6, 1.1], [-2.5, 3, 8.3, 1.2]] as const).map(([x, y, z, r]) => (
+        <mesh key={`o${x}${z}`} position={[x, y, z]} rotation={[z, x, 0.5]} castShadow receiveShadow>
+          <dodecahedronGeometry args={[r, 0]} />
+          <meshStandardMaterial color={C.boulder} roughness={1} flatShading />
         </mesh>
       ))}
-      {([[4, 5.5, -7.5, 5], [11, 6, 2, 6.5], [13, 5.5, 9, 5], [12, 6.5, -8, 5.5], [3, 5, 7, 4.5]] as const).map(([x, y, z, r]) => (
-        <mesh key={`${x}${z}`} position={[x, y, z]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[r, 1]} />
-          <meshStandardMaterial color={C.rockTop} roughness={1} flatShading />
+      {/* a few boulders at the foot of the slopes */}
+      {([[-5.5, 0.35, 8.6, 0.8], [-3.2, 0.3, -9.4, 0.7], [-6.4, 0.2, -7.6, 0.45], [-2.4, 0.25, 10.4, 0.55]] as const).map(([x, y, z, r]) => (
+        <mesh key={`${x}${z}`} position={[x, y, z]} rotation={[x, z, 0.3]} castShadow receiveShadow>
+          <icosahedronGeometry args={[r, 1]} />
+          <meshStandardMaterial color={C.boulder} roughness={1} flatShading />
         </mesh>
       ))}
-      {/* concrete portal face: two pillars and a lintel around the opening */}
-      {([[3.2, 4.35, 6.4, 2.3], [3.2, -4.35, 6.4, 2.3], [5.1, 0, 2.6, 6.4]] as const).map(([y, z, h, d]) => (
-        <mesh key={`${y}${z}`} position={[-0.2, y, z]} castShadow receiveShadow>
-          <boxGeometry args={[0.6, h, d]} />
-          <meshStandardMaterial color={C.concrete} roughness={0.9} />
+      {/* headwall, its front face at x = -0.45 */}
+      <mesh geometry={headwall} position={[-0.45, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={C.concrete} roughness={0.82} />
+      </mesh>
+      {/* coping along the top of the headwall */}
+      <RoundedBox args={[1.3, 0.28, FACE_HALF * 2 + 0.5]} radius={0.06} smoothness={3} position={[0, FACE_H + 0.14, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={C.concreteDark} roughness={0.8} />
+      </RoundedBox>
+      {/* arch ring: a slightly proud band around the opening */}
+      <mesh position={[-0.52, ARCH_Y, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <ringGeometry args={[ARCH_R, ARCH_R + 0.4, 64, 1, 0, Math.PI]} />
+        <meshStandardMaterial color={C.concreteDark} roughness={0.8} side={THREE.DoubleSide} />
+      </mesh>
+      {/* wing walls */}
+      {[1, -1].map((side) => (
+        <mesh
+          key={side}
+          geometry={wing}
+          position={[0, 0, side > 0 ? FACE_HALF - 0.1 : -FACE_HALF - 0.4]}
+          castShadow
+          receiveShadow
+        >
+          <meshStandardMaterial color={C.concrete} roughness={0.82} />
         </mesh>
       ))}
-      {/* arch band: fills the corners between the round opening and the square gap */}
-      <mesh position={[-0.52, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <ringGeometry args={[R, 4.6, 48, 1, 0, Math.PI]} />
-        <meshStandardMaterial color={C.archBand} roughness={0.8} side={THREE.DoubleSide} />
+      {/* tube: the vault and its two low side walls, closed far in */}
+      <mesh position={[TUBE_LEN / 2, ARCH_Y, 0]} rotation={[0, 0, Math.PI / 2]} receiveShadow>
+        <cylinderGeometry args={[ARCH_R, ARCH_R, TUBE_LEN, 64, 1, true, 0, Math.PI]} />
+        <meshStandardMaterial color={C.tunnel} roughness={0.9} side={THREE.BackSide} />
       </mesh>
-      {/* tube: the inside of the tunnel, as long as the camera can see, closed
-          at the far end; the rock masses above stay clear of it */}
-      <mesh position={[2.5, 0.6, 0]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[R, R, 6, 48, 1, true, 0, Math.PI]} />
-        <meshStandardMaterial color={C.dark} side={THREE.BackSide} />
+      {[ARCH_R, -ARCH_R].map((z) => (
+        <mesh key={z} position={[TUBE_LEN / 2, ARCH_Y / 2, z]} rotation={[0, z > 0 ? Math.PI : 0, 0]}>
+          <planeGeometry args={[TUBE_LEN, ARCH_Y]} />
+          <meshStandardMaterial color={C.tunnel} roughness={0.9} />
+        </mesh>
+      ))}
+      <mesh position={[TUBE_LEN, ARCH_Y, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <circleGeometry args={[ARCH_R, 48, 0, Math.PI]} />
+        <meshBasicMaterial color={C.tunnel} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[5.4, 0.6, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <circleGeometry args={[R, 48, 0, Math.PI]} />
-        <meshBasicMaterial color={C.dark} side={THREE.DoubleSide} />
+      <mesh position={[TUBE_LEN, ARCH_Y / 2, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[ARCH_R * 2, ARCH_Y]} />
+        <meshBasicMaterial color={C.tunnel} side={THREE.DoubleSide} />
       </mesh>
-      {/* the lights throw a warm pool at the mouth, so the portal reads at night */}
-      <pointLight position={[1.5, 3.2, 0]} intensity={C.tunnelGlow} distance={16} decay={2} color="#ffd98a" />
-      {/* tunnel lights, under the crown */}
-      {[1.2, 2.8, 4.4].map((x) => (
-        <mesh key={x} position={[x, 3.5, 0]}>
-          <boxGeometry args={[0.6, 0.08, 0.25]} />
-          <meshStandardMaterial color="#fff2c4" emissive="#ffe08a" emissiveIntensity={1.5} />
+      {/* the lights throw a warm pool at the mouth */}
+      <pointLight position={[1.8, 3, 0]} intensity={C.tunnelGlow} distance={14} decay={2} color="#ffd59a" />
+      {/* light strips under the crown, receding into the dark */}
+      {lamps.map((x) => (
+        <mesh key={x} position={[x, ARCH_Y + ARCH_R - 0.12, 0]}>
+          <boxGeometry args={[1.1, 0.05, 0.16]} />
+          <meshStandardMaterial color="#fff3d6" emissive="#ffd88f" emissiveIntensity={2.2} toneMapped={false} />
         </mesh>
       ))}
     </group>
   );
 }
 
+/* ---------------------------------------------------------------------------
+   Landscape: trees on the slopes and around the site, bushes along the
+   verges, low hills in the haze. Trees are instanced: one draw call per part. */
+
+/* A seeded random, so the landscape is the same on every visit */
+function seeded(seed: number) {
+  let t = seed;
+  return () => {
+    t = (t * 1664525 + 1013904223) % 4294967296;
+    return t / 4294967296;
+  };
+}
+
+type TreeSpot = { x: number; y: number; z: number; s: number; kind: number; tone: number; turn: number };
+
+function useTreeSpots() {
+  return useMemo(() => {
+    const rnd = seeded(7);
+    const spots: TreeSpot[] = [];
+    const add = (x: number, y: number, z: number) =>
+      spots.push({ x, y, z, s: 0.75 + rnd() * 0.6, kind: rnd() < 0.62 ? 0 : 1, tone: Math.floor(rnd() * 3), turn: rnd() * Math.PI * 2 });
+    // around the site, beyond the camera's widest orbit (36 m), so a tree
+    // is never between the camera and the site: background only
+    for (let n = 0; spots.length < 90 && n < 3000; n++) {
+      const a = rnd() * Math.PI * 2;
+      const r = 38 + rnd() * 22;
+      const x = 1.5 + Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (Math.abs(z) < 8) continue;
+      add(x, 0, z);
+    }
+    // on the hill's slopes, clear of the portal
+    for (let n = 0; spots.length < 135 && n < 4000; n++) {
+      const x = -6 + rnd() * 32;
+      const z = (rnd() * 2 - 1) * 21;
+      if (x < 3 && Math.abs(z) < 8.5) continue;
+      const h = hillHeight(x, z);
+      if (h < 0.4 || h > 7.6) continue;
+      add(PORTAL_X + x, h - 0.1, z);
+    }
+    return { all: spots, firs: spots.filter((t) => t.kind === 0), broad: spots.filter((t) => t.kind === 1) };
+  }, []);
+}
+
+/* Puts one instanced part of the trees in place: height y and scale (sx,
+   sy) for a tree of size 1, tinted with the tree's tone or not */
+function placeTrees(mesh: THREE.InstancedMesh | null, list: TreeSpot[], y: number, sx: number, sy: number, tones: THREE.Color[] | null) {
+  if (!mesh) return;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  list.forEach((t, i) => {
+    q.setFromAxisAngle(up, t.turn);
+    m.compose(new THREE.Vector3(t.x, t.y + y * t.s, t.z), q, new THREE.Vector3(sx * t.s, sy * t.s, sx * t.s));
+    mesh.setMatrixAt(i, m);
+    if (tones) mesh.setColorAt(i, tones[t.tone]);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+}
+
+function Trees() {
+  const C = usePalette();
+  const { all: spots, firs, broad } = useTreeSpots();
+  const trunk = useRef<THREE.InstancedMesh>(null);
+  const crown = useRef<THREE.InstancedMesh>(null);
+  const top = useRef<THREE.InstancedMesh>(null);
+  const round = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const tones = C.tree.map((t) => new THREE.Color(t));
+    placeTrees(trunk.current, spots, 0.45, 1, 1, null);
+    placeTrees(crown.current, firs, 1.75, 1, 1, tones);
+    placeTrees(top.current, firs, 2.85, 0.72, 0.8, tones);
+    placeTrees(round.current, broad, 1.95, 1, 0.92, tones);
+  }, [spots, firs, broad, C.tree]);
+  return (
+    <group>
+      <instancedMesh ref={trunk} args={[undefined, undefined, spots.length]} castShadow>
+        <cylinderGeometry args={[0.09, 0.13, 0.9, 7]} />
+        <meshStandardMaterial color={C.trunk} roughness={1} />
+      </instancedMesh>
+      {/* firs: two stacked cones */}
+      <instancedMesh ref={crown} args={[undefined, undefined, firs.length]} castShadow receiveShadow>
+        <coneGeometry args={[0.95, 2.1, 7]} />
+        <meshStandardMaterial roughness={1} flatShading />
+      </instancedMesh>
+      <instancedMesh ref={top} args={[undefined, undefined, firs.length]} castShadow receiveShadow>
+        <coneGeometry args={[0.95, 2.1, 7]} />
+        <meshStandardMaterial roughness={1} flatShading />
+      </instancedMesh>
+      {/* broadleaves: a faceted crown */}
+      <instancedMesh ref={round} args={[undefined, undefined, broad.length]} castShadow receiveShadow>
+        <icosahedronGeometry args={[1.05, 1]} />
+        <meshStandardMaterial roughness={1} flatShading />
+      </instancedMesh>
+    </group>
+  );
+}
+
+/* Low bushes along the verges, beside the shoulders */
+const BUSHES = [
+  [-22, 7.4, 0.55], [-17.5, -7.6, 0.45], [-13, 7.8, 0.5], [-9.5, -8.2, 0.6], [-6.5, 8.6, 0.4], [-24, -7.2, 0.5],
+  [-15.5, 8.9, 0.35], [-20, -8.8, 0.4], [-27, 8.2, 0.5], [-26, -9, 0.45],
+] as const;
+
+function Bushes() {
+  const C = usePalette();
+  return (
+    <group>
+      {BUSHES.map(([x, z, r], i) => (
+        <mesh key={i} position={[x, r * 0.55, z]} scale={[1.3, 0.8, 1]} rotation={[0, i, 0]} castShadow receiveShadow>
+          <icosahedronGeometry args={[r, 1]} />
+          <meshStandardMaterial color={C.tree[i % 3]} roughness={1} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* Rolling hills far away, softened by the haze: depth behind the site */
+const DISTANT = [
+  [-52, -60, 26, 8], [-8, -72, 30, 10], [38, -62, 24, 9], [72, -10, 26, 11], [60, 50, 28, 9], [-4, 72, 32, 8], [-62, 42, 24, 7], [-76, -8, 26, 8],
+] as const;
+
+function DistantHills() {
+  const C = usePalette();
+  return (
+    <group>
+      {DISTANT.map(([x, z, r, h], i) => (
+        <mesh key={i} position={[x, -0.5, z]} scale={[1, h / r, 1]}>
+          <sphereGeometry args={[r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshStandardMaterial color={C.distant} roughness={1} flatShading />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   People: stylised figures in high-visibility workwear */
+
 function Person({ walking, phase = 0 }: { walking: boolean | RefObject<boolean>; phase?: number }) {
   const C = usePalette();
   // Limbs are groups pivoting at the hip or shoulder, with the mesh hanging
-  // below the pivot: the swing keeps the feet on the ground and the thighs
-  // inside the torso.
+  // below the pivot: the swing keeps the feet on the ground.
   const legL = useRef<THREE.Group>(null);
   const legR = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
@@ -315,60 +600,80 @@ function Person({ walking, phase = 0 }: { walking: boolean | RefObject<boolean>;
   useFrame(({ clock }) => {
     const on = typeof walking === "boolean" ? walking : walking.current;
     const t = on ? clock.elapsedTime * 5 + phase : 0;
-    const s = Math.sin(t) * 0.45;
+    const s = Math.sin(t) * 0.42;
     if (legL.current) legL.current.rotation.x = s;
     if (legR.current) legR.current.rotation.x = -s;
-    if (armL.current) armL.current.rotation.x = -s * 0.7;
-    if (armR.current) armR.current.rotation.x = s * 0.7;
-    if (body.current) body.current.position.y = on ? Math.abs(Math.sin(t)) * 0.03 : 0;
+    if (armL.current) armL.current.rotation.x = -s * 0.75;
+    if (armR.current) armR.current.rotation.x = s * 0.75;
+    if (body.current) body.current.position.y = on ? Math.abs(Math.sin(t)) * 0.025 : 0;
   });
-  const LEG = 0.76;
-  const ARM = 0.5;
+  const LEG = 0.8;
+  const ARM = 0.56;
   return (
     <group ref={body}>
-      {/* legs: pivot at the hip (y = LEG), foot at y = 0 */}
-      {[[-0.11, legL], [0.11, legR]].map(([x, ref]) => (
+      {/* legs: pivot at the hip, the boot on the ground */}
+      {[[-0.1, legL], [0.1, legR]].map(([x, ref]) => (
         <group key={String(x)} ref={ref as RefObject<THREE.Group>} position={[x as number, LEG, 0]}>
-          <mesh position={[0, -LEG / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.085, 0.075, LEG, 10]} />
-            <meshStandardMaterial color={C.trousers} />
+          <mesh position={[0, -LEG / 2 + 0.04, 0]} castShadow>
+            <capsuleGeometry args={[0.075, LEG - 0.22, 6, 12]} />
+            <meshStandardMaterial color={C.trousers} roughness={0.8} />
           </mesh>
-          <mesh position={[0, -LEG + 0.04, 0.03]} castShadow>
-            <boxGeometry args={[0.14, 0.08, 0.24]} />
-            <meshStandardMaterial color={C.boots} />
+          {/* reflective band below the knee */}
+          <mesh position={[0, -LEG * 0.62, 0]}>
+            <cylinderGeometry args={[0.079, 0.079, 0.045, 14]} />
+            <meshStandardMaterial color={C.reflective} roughness={0.3} metalness={0.4} />
+          </mesh>
+          <RoundedBox args={[0.15, 0.1, 0.27]} radius={0.04} smoothness={3} position={[0, -LEG + 0.05, 0.04]} castShadow>
+            <meshStandardMaterial color={C.boots} roughness={0.7} />
+          </RoundedBox>
+        </group>
+      ))}
+      {/* hips */}
+      <RoundedBox args={[0.36, 0.16, 0.22]} radius={0.06} smoothness={3} position={[0, LEG + 0.02, 0]} castShadow>
+        <meshStandardMaterial color={C.trousers} roughness={0.8} />
+      </RoundedBox>
+      {/* torso: shirt under a hi-vis vest with two reflective bands */}
+      <RoundedBox args={[0.42, 0.58, 0.25]} radius={0.1} smoothness={4} position={[0, LEG + 0.36, 0]} castShadow>
+        <meshStandardMaterial color={C.shirt} roughness={0.8} />
+      </RoundedBox>
+      <RoundedBox args={[0.45, 0.46, 0.27]} radius={0.09} smoothness={4} position={[0, LEG + 0.32, 0]} castShadow>
+        <meshStandardMaterial color={C.vest} roughness={0.55} />
+      </RoundedBox>
+      {[0.22, 0.38].map((y) => (
+        <mesh key={y} position={[0, LEG + y, 0]}>
+          <boxGeometry args={[0.455, 0.04, 0.275]} />
+          <meshStandardMaterial color={C.reflective} roughness={0.25} metalness={0.5} />
+        </mesh>
+      ))}
+      {/* arms: pivot at the shoulder; sleeve and hand */}
+      {[[-0.27, armL], [0.27, armR]].map(([x, ref]) => (
+        <group key={String(x)} ref={ref as RefObject<THREE.Group>} position={[x as number, LEG + 0.58, 0]}>
+          <mesh position={[0, -ARM / 2 + 0.02, 0]} castShadow>
+            <capsuleGeometry args={[0.055, ARM - 0.16, 6, 10]} />
+            <meshStandardMaterial color={C.shirt} roughness={0.8} />
+          </mesh>
+          <mesh position={[0, -ARM + 0.02, 0]} castShadow>
+            <sphereGeometry args={[0.055, 12, 10]} />
+            <meshStandardMaterial color={C.skin} roughness={0.7} />
           </mesh>
         </group>
       ))}
-      {/* torso + vest, from the hip up */}
-      <mesh position={[0, LEG + 0.28, 0]} castShadow>
-        <boxGeometry args={[0.46, 0.56, 0.28]} />
-        <meshStandardMaterial color={C.vest} />
+      {/* neck, head, helmet with its brim */}
+      <mesh position={[0, LEG + 0.69, 0]}>
+        <cylinderGeometry args={[0.055, 0.06, 0.08, 12]} />
+        <meshStandardMaterial color={C.skin} roughness={0.7} />
       </mesh>
-      <mesh position={[0, LEG + 0.31, 0]}>
-        <boxGeometry args={[0.47, 0.07, 0.29]} />
-        <meshStandardMaterial color={C.stripe} emissive={C.stripe} emissiveIntensity={0.25} />
+      <mesh position={[0, LEG + 0.83, 0]} scale={[1, 1.1, 1]} castShadow>
+        <sphereGeometry args={[0.13, 20, 16]} />
+        <meshStandardMaterial color={C.skin} roughness={0.7} />
       </mesh>
-      {/* arms: pivot at the shoulder (top of the torso) */}
-      {[[-0.3, armL], [0.3, armR]].map(([x, ref]) => (
-        <group key={String(x)} ref={ref as RefObject<THREE.Group>} position={[x as number, LEG + 0.52, 0]}>
-          <mesh position={[0, -ARM / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.06, 0.055, ARM, 8]} />
-            <meshStandardMaterial color={C.vest} />
-          </mesh>
-        </group>
-      ))}
-      {/* head + helmet */}
-      <mesh position={[0, LEG + 0.72, 0]} castShadow>
-        <sphereGeometry args={[0.15, 14, 14]} />
-        <meshStandardMaterial color={C.skin} />
+      <mesh position={[0, LEG + 0.88, 0]} castShadow>
+        <sphereGeometry args={[0.155, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color={C.helmet} roughness={0.35} />
       </mesh>
-      <mesh position={[0, LEG + 0.77, 0]} castShadow>
-        <sphereGeometry args={[0.18, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshStandardMaterial color={C.helmet} roughness={0.4} />
-      </mesh>
-      <mesh position={[0, LEG + 0.77, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.18, 0.24, 24]} />
-        <meshStandardMaterial color={C.helmet} side={THREE.DoubleSide} roughness={0.4} />
+      <mesh position={[0, LEG + 0.88, 0.03]}>
+        <cylinderGeometry args={[0.19, 0.19, 0.02, 28]} />
+        <meshStandardMaterial color={C.helmet} roughness={0.35} />
       </mesh>
     </group>
   );
@@ -379,6 +684,7 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
   const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
   const ring = useRef<THREE.MeshBasicMaterial>(null);
+  const disc = useRef<THREE.MeshBasicMaterial>(null);
   const near = useMemo(() => new THREE.Color(C.zoneAlert), [C.zoneAlert]);
   const calm = useMemo(() => new THREE.Color(C.zone), [C.zone]);
   useFrame(({ clock }) => {
@@ -388,19 +694,27 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
     ref.current.position.z = z;
     ref.current.rotation.y = dir;
     // Safety ring: amber while the robot is near this person
-    if (ring.current && pos?.current) {
+    if (ring.current && disc.current && pos?.current) {
       const d = Math.hypot(pos.current.x - position[0], pos.current.z - z);
       const isNear = d < NEAR_M;
       ring.current.color.copy(isNear ? near : calm);
-      ring.current.opacity = isNear ? 0.55 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.35;
+      disc.current.color.copy(isNear ? near : calm);
+      ring.current.opacity = isNear ? 0.7 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.55;
+      disc.current.opacity = isNear ? 0.16 : 0.07;
     }
   });
   return (
     <group ref={ref} position={position}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]}>
-        <ringGeometry args={[1.05, 1.15, 48]} />
-        <meshBasicMaterial ref={ring} color={C.zone} transparent opacity={0.35} depthWrite={false} />
-      </mesh>
+      <group position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh>
+          <circleGeometry args={[1.1, 48]} />
+          <meshBasicMaterial ref={disc} color={C.zone} transparent opacity={0.07} depthWrite={false} />
+        </mesh>
+        <mesh>
+          <ringGeometry args={[1.06, 1.1, 64]} />
+          <meshBasicMaterial ref={ring} color={C.zone} transparent opacity={0.55} depthWrite={false} />
+        </mesh>
+      </group>
       <Person walking phase={phase} />
     </group>
   );
@@ -428,6 +742,10 @@ function Intruder({ inside }: { inside: boolean }) {
   );
 }
 
+/* ---------------------------------------------------------------------------
+   Site furniture */
+
+/* The injected obstacle: a pile of fallen rock and debris */
 function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: number; z: number } }) {
   const C = usePalette();
   const ref = useRef<THREE.Group>(null);
@@ -437,115 +755,173 @@ function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: numbe
     const k = ref.current.scale.x + (target - ref.current.scale.x) * Math.min(1, delta * 4);
     ref.current.scale.setScalar(k);
   });
+  const rocks = [
+    [0, 0.55, 0, 0.7, 0],
+    [0.75, 0.3, 0.45, 0.38, 1],
+    [-0.65, 0.28, -0.35, 0.34, 2],
+    [0.35, 0.18, -0.7, 0.24, 1],
+    [-0.4, 0.14, 0.65, 0.2, 0],
+  ] as const;
   return (
     <group ref={ref} position={[at.x, at.y, at.z]} scale={0}>
-      <mesh position={[0, 0.7, 0]} rotation={[0.3, 0.6, 0]} castShadow>
-        <dodecahedronGeometry args={[0.9, 0]} />
-        <meshStandardMaterial color={C.obstacle} flatShading roughness={1} />
-      </mesh>
-      <mesh position={[0.8, 0.3, 0.6]} rotation={[0.1, 0.2, 0.4]} castShadow>
-        <dodecahedronGeometry args={[0.4, 0]} />
-        <meshStandardMaterial color={C.obstacleTop} flatShading roughness={1} />
-      </mesh>
+      {rocks.map(([x, y, z, r, tone], i) => (
+        <mesh key={i} position={[x, y, z]} rotation={[i * 0.7, i * 1.3, i * 0.4]} castShadow receiveShadow>
+          <dodecahedronGeometry args={[r, 0]} />
+          <meshStandardMaterial color={C.rubble[tone]} flatShading roughness={1} />
+        </mesh>
+      ))}
     </group>
   );
 }
 
+/* A site sensor: a slim post with a camera head and a status light, and the
+   area it covers pulsing on the ground */
 function Sensor({ position }: { position: [number, number, number] }) {
   const C = usePalette();
   const ring = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
     if (!ring.current) return;
-    const k = (clock.elapsedTime % 2) / 2;
-    ring.current.scale.setScalar(0.4 + k * 1.6);
-    (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k);
+    const k = (clock.elapsedTime % 2.4) / 2.4;
+    ring.current.scale.setScalar(0.3 + k * 1.5);
+    (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - k) * (1 - k);
   });
   return (
     <group position={position}>
-      <mesh position={[0, 0.08, 0]} castShadow>
-        <cylinderGeometry args={[0.22, 0.26, 0.16, 12]} />
-        <meshStandardMaterial color={C.post} />
-      </mesh>
-      <mesh position={[0, 1.1, 0]} castShadow>
-        <cylinderGeometry args={[0.04, 0.05, 2.1, 8]} />
-        <meshStandardMaterial color={C.pole} metalness={0.4} roughness={0.5} />
+      <RoundedBox args={[0.42, 0.12, 0.42]} radius={0.04} smoothness={3} position={[0, 0.06, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={C.graphite} roughness={0.6} />
+      </RoundedBox>
+      <mesh position={[0, 1.12, 0]} castShadow>
+        <cylinderGeometry args={[0.035, 0.045, 2.0, 16]} />
+        <meshStandardMaterial color={C.metal} metalness={0.8} roughness={0.32} />
       </mesh>
       <mesh position={[0, 2.25, 0]} castShadow>
-        <boxGeometry args={[0.3, 0.3, 0.3]} />
-        <meshStandardMaterial color={C.sensor} emissive={C.sensor} emissiveIntensity={C.sensorGlow} />
+        <cylinderGeometry args={[0.12, 0.12, 0.3, 24]} />
+        <meshStandardMaterial color={C.graphite} roughness={0.45} metalness={0.2} />
+      </mesh>
+      {/* status band */}
+      <mesh position={[0, 2.22, 0]}>
+        <cylinderGeometry args={[0.123, 0.123, 0.035, 24]} />
+        <meshStandardMaterial color={C.sensorLight} emissive={C.sensorLight} emissiveIntensity={1.4} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 2.41, 0]} castShadow>
+        <sphereGeometry args={[0.12, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshStandardMaterial color={C.graphite} roughness={0.45} metalness={0.2} />
       </mesh>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <ringGeometry args={[0.9, 1, 32]} />
-        <meshBasicMaterial color={C.sensor} transparent opacity={0.4} />
+        <ringGeometry args={[0.94, 1, 48]} />
+        <meshBasicMaterial color={C.zone} transparent opacity={0.4} depthWrite={false} />
       </mesh>
     </group>
   );
 }
+
+/* A traffic cone: square base, tapered body, two reflective collars */
+const CONE_H = 0.7;
+const CONE_R0 = 0.17;
+const CONE_R1 = 0.03;
+const coneRadius = (y: number) => CONE_R0 - (CONE_R0 - CONE_R1) * (y / CONE_H);
 
 function Cone({ position }: { position: [number, number, number] }) {
   const C = usePalette();
   return (
     <group position={position}>
-      <mesh position={[0, 0.03, 0]} castShadow>
-        <boxGeometry args={[0.5, 0.06, 0.5]} />
-        <meshStandardMaterial color={C.coneBase} />
+      <RoundedBox args={[0.46, 0.05, 0.46]} radius={0.02} smoothness={2} position={[0, 0.025, 0]} castShadow receiveShadow>
+        <meshStandardMaterial color={C.coneBase} roughness={0.7} />
+      </RoundedBox>
+      <mesh position={[0, 0.05 + CONE_H / 2, 0]} castShadow>
+        <cylinderGeometry args={[CONE_R1, CONE_R0, CONE_H, 32]} />
+        <meshStandardMaterial color={C.cone} roughness={0.45} />
       </mesh>
-      <mesh position={[0, 0.4, 0]} castShadow>
-        <coneGeometry args={[0.2, 0.75, 16]} />
-        <meshStandardMaterial color={C.cone} />
-      </mesh>
-      <mesh position={[0, 0.42, 0]}>
-        <cylinderGeometry args={[0.145, 0.165, 0.1, 16]} />
-        <meshStandardMaterial color={C.coneStripe} />
-      </mesh>
+      {[[0.3, 0.38], [0.46, 0.52]].map(([a, b]) => (
+        <mesh key={a} position={[0, 0.05 + (a + b) / 2, 0]}>
+          <cylinderGeometry args={[coneRadius(b) + 0.003, coneRadius(a) + 0.003, b - a, 32]} />
+          <meshStandardMaterial color={C.reflective} roughness={0.25} metalness={0.5} />
+        </mesh>
+      ))}
     </group>
   );
+}
+
+/* A line of plastic road barriers, Jersey profile, red and white */
+function useBarrierGeometry() {
+  return useMemo(() => {
+    const s = new THREE.Shape();
+    s.moveTo(-0.24, 0);
+    s.lineTo(0.24, 0);
+    s.lineTo(0.24, 0.08);
+    s.lineTo(0.11, 0.3);
+    s.lineTo(0.08, 0.78);
+    s.lineTo(-0.08, 0.78);
+    s.lineTo(-0.11, 0.3);
+    s.lineTo(-0.24, 0.08);
+    s.closePath();
+    return new THREE.ExtrudeGeometry(s, { depth: 0.74, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 3 });
+  }, []);
 }
 
 function Barrier({ position, rotation = 0 }: { position: [number, number, number]; rotation?: number }) {
   const C = usePalette();
+  const geometry = useBarrierGeometry();
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <group position={position} rotation={[0, rotation, 0]}>
-      {[-0.9, -0.3, 0.3, 0.9].map((x, i) => (
-        <mesh key={x} position={[x, 0.55, 0]} castShadow>
-          <boxGeometry args={[0.6, 0.3, 0.12]} />
-          <meshStandardMaterial color={C.barrier[i % 2]} />
-        </mesh>
-      ))}
-      {[-1.1, 1.1].map((x) => (
-        <mesh key={x} position={[x, 0.3, 0]} castShadow>
-          <boxGeometry args={[0.08, 0.6, 0.5]} />
-          <meshStandardMaterial color={C.barrierLeg} />
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} geometry={geometry} position={[-1.2 + i * 0.82, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
+          <meshStandardMaterial color={C.barrier[i % 2]} roughness={0.5} />
         </mesh>
       ))}
     </group>
   );
 }
 
+const ZONE_Y = 0.025;
+const ZONE_CORNER = 0.7;
+
+/* A work zone: a tinted area with a crisp outline and corner marks; it turns
+   amber and pulses when a person walks in */
 function RedZone({ position, size, active }: { position: [number, number, number]; size: [number, number]; active: boolean }) {
   const C = usePalette();
-  const ref = useRef<THREE.MeshStandardMaterial>(null);
+  const fill = useRef<THREE.MeshBasicMaterial>(null);
   const [w, d] = size;
-  // Built once per size: Twin re-renders this view on every replay tick.
-  // The edges come from a JSX child, so R3F owns and disposes them.
-  const plane = useMemo(() => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), [w, d]);
-  useEffect(() => () => plane.dispose(), [plane]);
+  const colour = active ? C.zoneAlert : C.zone;
   useFrame(({ clock }) => {
-    if (ref.current) ref.current.opacity = active ? 0.4 + Math.sin(clock.elapsedTime * 8) * 0.2 : 0.12;
+    if (fill.current) fill.current.opacity = active ? 0.22 + Math.sin(clock.elapsedTime * 8) * 0.1 : 0.08;
   });
+  const hw = w / 2;
+  const hd = d / 2;
+  const y = ZONE_Y;
+  const corners = useMemo(
+    () =>
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => [
+        [sx * hw, ZONE_Y, sz * (hd - ZONE_CORNER)],
+        [sx * hw, ZONE_Y, sz * hd],
+        [sx * (hw - ZONE_CORNER), ZONE_Y, sz * hd],
+      ] as [number, number, number][]),
+    [hw, hd],
+  );
   return (
     <group position={position}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
         <planeGeometry args={size} />
-        <meshStandardMaterial ref={ref} color={active ? C.zoneAlert : C.zone} transparent opacity={0.12} />
+        <meshBasicMaterial ref={fill} color={colour} transparent opacity={0.08} depthWrite={false} />
       </mesh>
-      <lineSegments position={[0, 0.01, 0]}>
-        <edgesGeometry args={[plane]} />
-        <lineBasicMaterial color={active ? C.zoneAlert : C.zone} />
-      </lineSegments>
+      <Line
+        points={[[-hw, y, -hd], [hw, y, -hd], [hw, y, hd], [-hw, y, hd], [-hw, y, -hd]]}
+        color={colour}
+        lineWidth={1}
+        transparent
+        opacity={0.7}
+      />
+      {corners.map((pts, i) => (
+        <Line key={i} points={pts} color={colour} lineWidth={3} />
+      ))}
     </group>
   );
 }
+
+/* ---------------------------------------------------------------------------
+   The robot: a quadruped in the accent blue, with a dark sensor head, a
+   lidar on its back, graphite joints and rubber feet */
 
 function Leg({ x, z, phase, moving }: { x: number; z: number; phase: number; moving: boolean }) {
   const C = usePalette();
@@ -559,20 +935,57 @@ function Leg({ x, z, phase, moving }: { x: number; z: number; phase: number; mov
   });
   return (
     <group ref={hip} position={[x, 0.62, z]}>
-      <mesh position={[0, -0.18, 0]} rotation={[0, 0, 0.35]} castShadow>
-        <boxGeometry args={[0.1, 0.4, 0.09]} />
-        <meshStandardMaterial color={C.robot} metalness={0.3} roughness={0.6} />
+      {/* hip actuator */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.085, 0.085, 0.12, 20]} />
+        <meshStandardMaterial color={C.robotJoint} roughness={0.45} metalness={0.4} />
       </mesh>
+      {/* thigh: from the hip down to the knee */}
+      <RoundedBox args={[0.12, 0.42, 0.1]} radius={0.04} smoothness={3} position={[0.06, -0.18, 0]} rotation={[0, 0, 0.32]} castShadow>
+        <meshPhysicalMaterial color={C.robot} roughness={0.35} metalness={0.1} clearcoat={1} clearcoatRoughness={0.25} />
+      </RoundedBox>
       <group ref={knee} position={[0.12, -0.36, 0]}>
-        <mesh position={[0, -0.17, 0]} castShadow>
-          <boxGeometry args={[0.07, 0.38, 0.07]} />
-          <meshStandardMaterial color={C.robotLight} metalness={0.3} roughness={0.6} />
+        <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
+          <cylinderGeometry args={[0.055, 0.055, 0.11, 16]} />
+          <meshStandardMaterial color={C.robotJoint} roughness={0.45} metalness={0.4} />
         </mesh>
-        <mesh position={[0, -0.37, 0]}>
-          <sphereGeometry args={[0.05, 8, 8]} />
-          <meshStandardMaterial color="#111" />
+        {/* shin, tapering to the foot */}
+        <mesh position={[0, -0.18, 0]} castShadow>
+          <cylinderGeometry args={[0.028, 0.042, 0.36, 14]} />
+          <meshStandardMaterial color={C.robotJoint} roughness={0.5} metalness={0.3} />
+        </mesh>
+        <mesh position={[0, -0.37, 0]} castShadow>
+          <sphereGeometry args={[0.05, 16, 12]} />
+          <meshStandardMaterial color="#0b0d10" roughness={0.9} />
         </mesh>
       </group>
+    </group>
+  );
+}
+
+/* The robot's lidar: a sweep turning around it and a pulse on the ground */
+function Scanner({ active }: { active: boolean }) {
+  const C = usePalette();
+  const sweep = useRef<THREE.Mesh>(null);
+  const pulse = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }, delta) => {
+    if (sweep.current) sweep.current.rotation.z += delta * (active ? 2.4 : 0.6);
+    if (pulse.current) {
+      const k = (clock.elapsedTime % 1.8) / 1.8;
+      pulse.current.scale.setScalar(0.3 + k * 2.6);
+      (pulse.current.material as THREE.MeshBasicMaterial).opacity = (active ? 0.5 : 0.25) * (1 - k) * (1 - k);
+    }
+  });
+  return (
+    <group position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh ref={sweep}>
+        <circleGeometry args={[3, 48, 0, 0.6]} />
+        <meshBasicMaterial color={C.zone} transparent opacity={0.13} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh ref={pulse}>
+        <ringGeometry args={[0.96, 1, 64]} />
+        <meshBasicMaterial color={C.zone} transparent opacity={0.4} depthWrite={false} />
+      </mesh>
     </group>
   );
 }
@@ -581,46 +994,80 @@ function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
   const C = usePalette();
   const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
+  const lidar = useRef<THREE.Group>(null);
   const moving = speed > 0;
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     if (!ref.current) return;
     ref.current.position.lerp(target, Math.min(1, delta * 2));
     pos?.current.copy(ref.current.position);
+    if (lidar.current) lidar.current.rotation.y += delta * (moving ? 6 : 1.5);
+    // a slight bob of the body while it walks
+    const body = ref.current.children.find((c) => c.name === "body");
+    if (body) body.position.y = moving ? Math.sin(clock.elapsedTime * 14) * 0.012 : 0;
   });
   return (
     <group ref={ref} position={[-12, 0, 0]}>
       <Scanner active={moving} />
       {/* headlight: a cool pool on the road ahead */}
       <pointLight position={[1.4, 0.8, 0]} intensity={C.tunnelGlow / 6} distance={6} decay={2} color={C.zone} />
-      <mesh position={[0, 0.72, 0]} castShadow>
-        <boxGeometry args={[1.25, 0.28, 0.5]} />
-        <meshStandardMaterial color={C.robot} metalness={0.4} roughness={0.5} />
-      </mesh>
-      <mesh position={[0, 0.72, 0]}>
-        <boxGeometry args={[1.0, 0.3, 0.36]} />
-        <meshStandardMaterial color={C.robotAccent} emissive={C.robotAccent} emissiveIntensity={0.35} roughness={0.5} />
-      </mesh>
-      {/* front sensor head */}
-      <mesh position={[0.72, 0.74, 0]} castShadow>
-        <boxGeometry args={[0.22, 0.2, 0.3]} />
-        <meshStandardMaterial color={C.robot} />
-      </mesh>
-      <mesh position={[0.84, 0.74, 0]}>
-        <boxGeometry args={[0.03, 0.1, 0.2]} />
-        <meshStandardMaterial color={C.sensor} emissive={C.sensor} emissiveIntensity={1.2} />
-      </mesh>
-      {/* lidar */}
-      <mesh position={[0, 0.94, 0]} castShadow>
-        <cylinderGeometry args={[0.1, 0.1, 0.14, 16]} />
-        <meshStandardMaterial color="#111" />
-      </mesh>
-      <Leg x={-0.45} z={-0.22} phase={0} moving={moving} />
-      <Leg x={0.45} z={0.22} phase={0} moving={moving} />
-      <Leg x={-0.45} z={0.22} phase={Math.PI} moving={moving} />
-      <Leg x={0.45} z={-0.22} phase={Math.PI} moving={moving} />
+      <group name="body">
+        {/* shell */}
+        <RoundedBox args={[1.12, 0.26, 0.44]} radius={0.09} smoothness={4} position={[0, 0.74, 0]} castShadow>
+          <meshPhysicalMaterial color={C.robot} roughness={0.32} metalness={0.1} clearcoat={1} clearcoatRoughness={0.2} />
+        </RoundedBox>
+        {/* graphite saddle along the back, with a thin accent line */}
+        <RoundedBox args={[0.74, 0.05, 0.3]} radius={0.02} smoothness={2} position={[-0.04, 0.875, 0]} castShadow>
+          <meshStandardMaterial color={C.robotJoint} roughness={0.5} metalness={0.3} />
+        </RoundedBox>
+        {/* side belly panels */}
+        <RoundedBox args={[0.9, 0.12, 0.46]} radius={0.05} smoothness={3} position={[0, 0.64, 0]}>
+          <meshStandardMaterial color={C.robotJoint} roughness={0.55} metalness={0.3} />
+        </RoundedBox>
+        {/* sensor head: dark glass with a light strip and two lenses */}
+        <RoundedBox args={[0.22, 0.22, 0.38]} radius={0.07} smoothness={4} position={[0.62, 0.75, 0]} castShadow>
+          <meshPhysicalMaterial color={C.robotGlass} roughness={0.12} metalness={0.2} clearcoat={1} clearcoatRoughness={0.05} />
+        </RoundedBox>
+        <mesh position={[0.735, 0.79, 0]}>
+          <boxGeometry args={[0.005, 0.025, 0.26]} />
+          <meshStandardMaterial color={C.robotEye} emissive={C.robotEye} emissiveIntensity={2} toneMapped={false} />
+        </mesh>
+        {[-0.08, 0.08].map((z) => (
+          <mesh key={z} position={[0.735, 0.72, z]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.03, 0.03, 0.01, 20]} />
+            <meshStandardMaterial color="#000000" roughness={0.05} metalness={0.9} />
+          </mesh>
+        ))}
+        {/* lidar puck on the back, turning */}
+        <group ref={lidar} position={[0.18, 0.95, 0]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.085, 0.095, 0.1, 28]} />
+            <meshStandardMaterial color={C.robotJoint} roughness={0.35} metalness={0.5} />
+          </mesh>
+          <mesh position={[0, 0.005, 0]}>
+            <cylinderGeometry args={[0.087, 0.087, 0.025, 28]} />
+            <meshStandardMaterial color={C.robotEye} emissive={C.robotEye} emissiveIntensity={1.2} toneMapped={false} />
+          </mesh>
+          <mesh position={[0.07, 0.005, 0]}>
+            <boxGeometry args={[0.03, 0.03, 0.03]} />
+            <meshStandardMaterial color="#000000" roughness={0.1} />
+          </mesh>
+        </group>
+        {/* status light at the back */}
+        <mesh position={[-0.565, 0.79, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.025, 0.025, 0.01, 16]} />
+          <meshStandardMaterial color="#4ade80" emissive="#4ade80" emissiveIntensity={moving ? 2 : 0.6} toneMapped={false} />
+        </mesh>
+      </group>
+      <Leg x={-0.42} z={-0.27} phase={0} moving={moving} />
+      <Leg x={0.42} z={0.27} phase={0} moving={moving} />
+      <Leg x={-0.42} z={0.27} phase={Math.PI} moving={moving} />
+      <Leg x={0.42} z={-0.27} phase={Math.PI} moving={moving} />
     </group>
   );
 }
+
+/* ---------------------------------------------------------------------------
+   Camera, framing, light */
 
 /* Drag to orbit, scroll to zoom. The view turns slowly on its own until
    the user takes the camera. */
@@ -659,72 +1106,107 @@ function Framing({ coveredRight }: { coveredRight: number }) {
   return null;
 }
 
+/* A photo studio around the site, for reflections and soft fill: a large
+   softbox above, two strip lights on the sides, a warm bounce from the
+   ground. Rendered once into the environment map; nothing is loaded. */
+function Studio({ intensity }: { intensity: number }) {
+  return (
+    <Environment resolution={256} frames={1} environmentIntensity={intensity}>
+      <Lightformer form="rect" intensity={2.2} color="#ffffff" position={[0, 14, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[26, 26, 1]} />
+      <Lightformer form="rect" intensity={1.4} color="#eef3ff" position={[-14, 5, 8]} rotation={[0, Math.PI / 3, 0]} scale={[14, 4, 1]} />
+      <Lightformer form="rect" intensity={1.1} color="#ffffff" position={[14, 5, -8]} rotation={[0, -Math.PI / 1.5, 0]} scale={[14, 4, 1]} />
+      <Lightformer form="rect" intensity={0.5} color="#fff1df" position={[0, -6, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[30, 30, 1]} />
+    </Environment>
+  );
+}
+
 export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt, coveredRight = 0 }: Props) {
   const C = useDemoStore((s) => s.theme) === "light" ? LIGHT : DARK;
   const target = new THREE.Vector3(robotTarget?.x ?? -12, robotTarget?.y ?? 0, robotTarget?.z ?? 0);
   const robotPos = useRef(new THREE.Vector3(ROUTE_START, 0, 0));
   return (
     <div className="scene3d" aria-label="Digital twin of the construction site">
-      <Canvas shadows camera={{ position: [-7, 7.5, 15], fov: 42 }} dpr={[1, 1.5]}>
+      <Canvas shadows="percentage" camera={{ position: [-7, 7.5, 15], fov: 40 }} dpr={[1, 1.75]} gl={{ antialias: true }}>
         <color attach="background" args={[C.sky]} />
-        <fog attach="fog" args={[C.sky, 24, 62]} />
+        <fog attach="fog" args={[C.sky, 36, 105]} />
+        <Studio intensity={C.env} />
         <hemisphereLight args={C.hemi} />
-        <directionalLight position={[-12, 8, 14]} intensity={C.fill.intensity} color={C.fill.color} />
         <directionalLight
-          position={[14, 18, 10]}
+          position={[14, 20, 10]}
           intensity={C.key.intensity}
           color={C.key.color}
           castShadow
           shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-30}
-          shadow-camera-right={30}
-          shadow-camera-top={30}
-          shadow-camera-bottom={-30}
-          shadow-bias={-0.0004}
+          shadow-camera-left={-26}
+          shadow-camera-right={26}
+          shadow-camera-top={26}
+          shadow-camera-bottom={-26}
+          shadow-camera-near={1}
+          shadow-camera-far={70}
+          shadow-radius={4}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.02}
         />
+        {/* rim light from behind, to separate the figures from the ground */}
+        <directionalLight position={[-16, 9, -14]} intensity={C.rim.intensity} color={C.rim.color} />
         <PaletteContext.Provider value={C}>
-        <RobotPosContext.Provider value={robotPos}>
-          <Camera />
-          <Framing coveredRight={coveredRight} />
-          <Ground />
-          {/* simulation grid: 1 m cells, 5 m sections, fading into the distance */}
-          <Grid
-            position={[0, -0.004, 0]}
-            infiniteGrid
-            cellSize={1}
-            sectionSize={5}
-            cellThickness={0.6}
-            sectionThickness={1}
-            cellColor={C.grid}
-            sectionColor={C.gridMajor}
-            fadeDistance={55}
-            fadeStrength={1.4}
-          />
-          <Road />
-          <Route />
-          <TunnelEntrance />
-          <Tag position={[11, 4.6, -2.2]}>Tunnel portal</Tag>
-          <RedZone position={[9, 0.01, 0]} size={[5, 7]} active={alarm} />
-          <Tag position={[6.9, 0.5, 3.3]} tone={alarm ? "alert" : undefined}>
-            {alarm ? "Person in work zone" : "Work zone 1"}
-          </Tag>
-          <RedZone position={[-2, 0.01, -5]} size={[6, 3]} active={false} />
-          <Cone position={[6.4, 0, 3.6]} />
-          <Cone position={[6.4, 0, -3.6]} />
-          <Cone position={[-5.1, 0, -3.6]} />
-          <Cone position={[1.1, 0, -3.6]} />
-          <Barrier position={[-2, 0, -6.7]} />
-          <Barrier position={[-2, 0, -3.4]} />
-          {WORKERS.map((w, i) => (
-            <Worker key={`${w.x}${w.z}`} position={[w.x, 0, w.z]} phase={i * 2} />
-          ))}
-          <Intruder inside={alarm} />
-          <Obstacle visible={obstacle} at={obstacleAt} />
-          {SENSORS.map((p) => (
-            <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
-          ))}
-          <Robot target={target} speed={robotSpeed} />
-        </RobotPosContext.Provider>
+          <RobotPosContext.Provider value={robotPos}>
+            <Camera />
+            <Framing coveredRight={coveredRight} />
+            <Ground />
+            {/* simulation grid: 1 m cells, 5 m sections, fading into the distance */}
+            <Grid
+              position={[0, -0.006, 0]}
+              infiniteGrid
+              cellSize={1}
+              sectionSize={5}
+              cellThickness={0.5}
+              sectionThickness={0.9}
+              cellColor={C.grid}
+              sectionColor={C.gridMajor}
+              fadeDistance={50}
+              fadeStrength={1.6}
+            />
+            <Road />
+            {/* soft contact shadows: grounds every object, like ambient
+                occlusion in a studio render */}
+            <ContactShadows
+              position={[0, 0.012, 0]}
+              scale={44}
+              resolution={1024}
+              far={2.2}
+              blur={2.4}
+              opacity={C === LIGHT ? 0.45 : 0.7}
+              color={C === LIGHT ? "#1d2a44" : "#000000"}
+              frames={Infinity}
+            />
+            <Route />
+            <TunnelEntrance />
+            <Trees />
+            <Bushes />
+            <DistantHills />
+            <Tag position={[11, 7.4, -2.2]}>Tunnel portal</Tag>
+            <RedZone position={[9, 0.01, 0]} size={[5, 7]} active={alarm} />
+            <Tag position={[6.9, 0.5, 3.3]} tone={alarm ? "alert" : undefined}>
+              {alarm ? "Person in work zone" : "Work zone 1"}
+            </Tag>
+            <RedZone position={[-2, 0.01, -5]} size={[6, 3]} active={false} />
+            <Cone position={[6.4, 0, 3.6]} />
+            <Cone position={[6.4, 0, -3.6]} />
+            <Cone position={[-5.1, 0, -3.6]} />
+            <Cone position={[1.1, 0, -3.6]} />
+            <Barrier position={[-2, 0, -6.7]} />
+            <Barrier position={[-2, 0, -3.4]} />
+            {WORKERS.map((w, i) => (
+              <Worker key={`${w.x}${w.z}`} position={[w.x, 0, w.z]} phase={i * 2} />
+            ))}
+            <Intruder inside={alarm} />
+            <Obstacle visible={obstacle} at={obstacleAt} />
+            {SENSORS.map((p) => (
+              <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
+            ))}
+            <Robot target={target} speed={robotSpeed} />
+          </RobotPosContext.Provider>
         </PaletteContext.Provider>
       </Canvas>
     </div>

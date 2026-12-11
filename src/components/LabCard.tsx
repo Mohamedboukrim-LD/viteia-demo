@@ -7,8 +7,6 @@ import "./LabCard.css";
 type Props = {
   testbed: Testbed;
   onClose: () => void;
-  onPrev: () => void;
-  onNext: () => void;
   added: boolean;
   onToggleAdd: () => void;
 };
@@ -25,7 +23,7 @@ const STATUS: Record<Testbed["status"], { text: string; tone: string }> = {
    is the demo's booking window. "Add to your request" puts the lab in the
    request (and takes it out again); a lab that is not online cannot be
    added. */
-export function LabCard({ testbed: t, onClose, onPrev, onNext, added, onToggleAdd }: Props) {
+export function LabCard({ testbed: t, onClose, added, onToggleAdd }: Props) {
   const photo = photoOf(t.id);
   const big = headline(t);
   const status = STATUS[t.status] ?? STATUS.offline;
@@ -41,14 +39,6 @@ export function LabCard({ testbed: t, onClose, onPrev, onNext, added, onToggleAd
         <div className="lab__title">
           <h2>{t.name}</h2>
         </div>
-        <span className="lab__arrows">
-          <button type="button" className="lab__round" onClick={onPrev} aria-label="Previous lab">
-            <Icon name="caretLeft" size={16} />
-          </button>
-          <button type="button" className="lab__round" onClick={onNext} aria-label="Next lab">
-            <Icon name="caretRight" size={16} />
-          </button>
-        </span>
       </div>
 
       <div className="lab__body">

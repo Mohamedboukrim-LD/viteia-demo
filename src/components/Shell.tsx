@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { DOMAIN_ICON } from "../data/look";
 import { useDemoStore } from "../store/demoStore";
 import { BrandMark } from "./BrandMark";
 import { Icon, type IconName } from "./icons";
@@ -23,15 +24,6 @@ const JOURNEY: Step[] = [
   { n: "03", label: "Test", path: "/twin" },
   { n: "04", label: "Results", path: "/results" },
 ];
-
-const KIND_ICON: Record<string, IconName> = {
-  "A robot or machine": "robot",
-  "An XR or VR app": "headset",
-  "An AI model": "chip",
-  "An IoT device": "wifi",
-  "A 5G service": "antenna",
-  "Not sure yet": "compass",
-};
 
 /* Explore labs, messages, documents and guides have no screen of their own
    in the demo: the labs open from a project (Create project or Continue) */
@@ -139,7 +131,8 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const navCollapsed = useDemoStore((s) => s.navCollapsed);
   const setNavCollapsed = useDemoStore((s) => s.setNavCollapsed);
   const projectName = useDemoStore((s) => s.project?.name) ?? PROJECT_NAME;
-  const projectKind = useDemoStore((s) => s.project?.testing) ?? "A robot or machine";
+  // The project's icon: its first capability; the scripted project tests a robot
+  const projectDomain = useDemoStore((s) => (s.project ? (s.project.domains[0] ?? null) : "robotics"));
   const current = JOURNEY.findIndex((s) => s.path === pathname);
   const home = pathname === "/projects";
   const collapsed = navCollapsed ?? pathname === "/twin";
@@ -175,7 +168,6 @@ export function Sidebar({ pathname }: { pathname: string }) {
 
       {home ? (
         <nav className="home-nav" aria-label="Workspace">
-          <p className="sidebar__label sidebar__text">Workspace</p>
           {HOME.map((item) => {
             const on = item.path === pathname;
             return (
@@ -197,7 +189,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
         </nav>
       ) : (
         <>
-          <ProjectHead name={projectName} icon={KIND_ICON[projectKind] ?? "folder"} />
+          <ProjectHead name={projectName} icon={projectDomain ? DOMAIN_ICON[projectDomain] : "compass"} />
           <ol className="journey">
             {JOURNEY.map((s, i) => {
               const state = stateOf(i, current);

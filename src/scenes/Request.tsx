@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, errorMessage } from "../api/client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, errorMessage, type Testbed } from "../api/client";
 import { tracked } from "../api/log";
 import { failureMessage } from "../api/settle";
-import { ApiPanel } from "../components/ApiPanel";
 import { AssistantChat } from "../components/AssistantChat";
+import { RequestLabs } from "../components/RequestLabs";
 import { TestPlan } from "../components/TestPlan";
 import { twinSceneModule } from "../components/lazy";
-import { ASSISTANT_REPLY, EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST } from "../data/proposal";
+import { EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST, assistantFor } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import "./Request.css";
 
@@ -27,7 +28,17 @@ export function Request() {
   const testbeds = useDemoStore((s) => s.testbeds);
   const catalogueLoaded = testbeds.length > 0;
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
+  const requestLabIds = useDemoStore((s) => s.requestLabIds);
+  const toggleRequestLab = useDemoStore((s) => s.toggleRequestLab);
+  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+
+  // The labs picked in Discover: shown here, and the assistant starts from them
+  const picks = useMemo(
+    () => requestLabIds.map((id) => testbeds.find((t) => t.id === id)).filter((t): t is Testbed => t !== undefined),
+    [requestLabIds, testbeds],
+  );
+  const answer = useMemo(() => assistantFor(picks, testbeds), [picks, testbeds]);
 
   // Scene opened directly (not from scene 1): load the catalogue for names.
   // Logged like every call, so the API panel shows it before the booking.
@@ -176,10 +187,20 @@ export function Request() {
       <section className="request__chat" aria-label="Assistant">
         <header className="request__head">
           <h1 className="title-xl">Tell us about your test</h1>
+          {picks.length > 0 && (
+            <RequestLabs
+              labs={picks}
+              editable={phase === "idle"}
+              answered={proposal !== null}
+              onRemove={toggleRequestLab}
+              onAdd={() => navigate("/catalog")}
+            />
+          )}
         </header>
         <AssistantChat
           userText={requestText || USER_REQUEST}
-          assistantReply={assistantVisible ? ASSISTANT_REPLY : null}
+          assistantLead={answer.lead}
+          assistantReply={assistantVisible ? answer.reply : null}
           asset={asset}
           onTyped={onTyped}
           onSubmit={onSubmit}
@@ -202,7 +223,6 @@ export function Request() {
         ) : (
           <p className="request__waiting card">Your test plan will appear here once the assistant has an answer.</p>
         )}
-        <ApiPanel />
       </aside>
     </div>
   );

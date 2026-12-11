@@ -29,12 +29,12 @@ describe("filterTestbeds", () => {
 describe("demo store reset", () => {
   it("clears the request flow but keeps the theme", () => {
     const s = useDemoStore.getState();
-    s.setTheme("light");
+    s.setTheme("dark");
     s.setRequestPhase("booked");
     s.setBooking({ id: "bk-1", status: "confirmed", window: { start: "", end: "" }, resources: [], createdAt: "" });
     s.reset();
     const after = useDemoStore.getState();
-    expect(after.theme).toBe("light");
+    expect(after.theme).toBe("dark");
     expect(after.requestPhase).toBe("idle");
     expect(after.booking).toBeNull();
   });

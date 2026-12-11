@@ -206,10 +206,6 @@
   min-height: 0;
 }
 
-.results__side .api { flex: 1 1 auto; min-height: 110px; }
-/* Here the calls only, the latest ones: the documentation comes next */
-.results__side .api__body { display: none; }
-.results__side .api__history > :not(:nth-last-child(-n + 2)) { display: none; }
 
 .next { flex: none; display: grid; gap: 12px; padding: 18px 20px; background: var(--surface-2); }
 

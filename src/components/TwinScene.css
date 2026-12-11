@@ -24,12 +24,20 @@
   user-select: none;
 }
 
+.sim-tag__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--action);
+}
 
 .sim-tag--alert {
   background: var(--warn);
   color: var(--surface);
   animation: sim-tag-alert 1s ease-in-out infinite;
 }
+
+.sim-tag--alert .sim-tag__dot { background: currentColor; }
 
 @keyframes sim-tag-alert {
   50% { transform: scale(1.06); }

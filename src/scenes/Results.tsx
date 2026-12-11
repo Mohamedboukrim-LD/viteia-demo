@@ -1,7 +1,6 @@
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type ExperimentResults } from "../api/client";
 import { tracked } from "../api/log";
-import { ApiPanel } from "../components/ApiPanel";
 import { BrandMark } from "../components/BrandMark";
 import { DelayChart } from "../components/DelayChart";
 import { Icon, type IconName } from "../components/icons";
@@ -281,7 +280,6 @@ export function Results() {
                   </li>
                 </ol>
               </section>
-              <ApiPanel />
             </div>
           </div>
         </>

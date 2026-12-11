@@ -20,7 +20,7 @@
   left: 40px;
   right: 440px;
   display: grid;
-  gap: 10px;
+  gap: 18px;
   pointer-events: none;
 }
 
@@ -44,13 +44,49 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 8px 8px 8px 22px;
+  padding: 8px 8px 8px 10px;
   border-radius: var(--radius-pill);
   font-size: 0.9375rem;
 }
 
-/* How many labs match: one short line */
-.match { color: var(--ink); font-weight: 600; white-space: nowrap; }
+/* Where you are among the labs that match: previous, "Lab 2 of 4", next.
+   The arrows are always in the bar, so it is clear at a glance that there
+   is more to browse. */
+.stepper { display: inline-flex; align-items: center; gap: 2px; }
+
+.match {
+  min-width: 7.5em;
+  padding: 0 4px;
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  animation: match-in 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stepper__btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stepper__btn:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.stepper__btn:active { transform: scale(0.9); }
+
+@keyframes match-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
 
 
 /* The next step, one blue pill. With labs in the request their photos

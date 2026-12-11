@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Asset } from "../api/client";
-import { ASSISTANT_LEAD, SITE_MODEL } from "../data/proposal";
+import { SITE_MODEL } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { Icon } from "./icons";
 import "./AssistantChat.css";
 
 type Props = {
   userText: string;
+  assistantLead: string;
   assistantReply: string | null;
   asset: Asset | null;
   onTyped: () => void;
@@ -44,7 +45,7 @@ const SUGGESTIONS = ["Can I add a second robot?", "What if it rains?", "How is m
    on the right, the answer in plain words beside the assistant's mark, the
    site model as an attachment once uploaded (POST /assets). The test plan
    itself is in the card beside the conversation. */
-export function AssistantChat({ userText, assistantReply, asset, onTyped, onSubmit }: Props) {
+export function AssistantChat({ userText, assistantLead, assistantReply, asset, onTyped, onSubmit }: Props) {
   const phase = useDemoStore((s) => s.requestPhase);
   const typedUser = useTyped(phase === "typing" ? userText : "");
   const typedReply = useTyped(assistantReply ?? "");
@@ -75,7 +76,7 @@ export function AssistantChat({ userText, assistantReply, asset, onTyped, onSubm
           <div className="chat__answer">
             <span className="chat__mark"><Icon name="sparkle" /></span>
             <div className="chat__text">
-              <p className="chat__lead">{ASSISTANT_LEAD}</p>
+              <p className="chat__lead">{assistantLead}</p>
               <p className="chat__bubble">{typedReply.shown}</p>
               {typedReply.done && (
                 <span className={`chat__file${asset ? " chat__file--ok" : ""}`}>

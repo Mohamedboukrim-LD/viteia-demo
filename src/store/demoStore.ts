@@ -7,10 +7,13 @@ import { isTransitional, settle, type Settled } from "../api/settle";
 export type Theme = "dark" | "light";
 
 /** "custom": the dates in `whenRange` (yyyy-mm-dd, both days included) */
-export type When = "this week" | "next 2 weeks" | "next month" | "custom";
+export type When = "anytime" | "this week" | "next 2 weeks" | "next month" | "custom";
 export type WhenRange = { from: string; to: string };
 
-export type Project = { name: string; testing: string; description: string };
+/** domains: what is being tested (empty: not sure yet) */
+export type Project = { name: string; domains: Domain[] };
+/** What a new project presets in Discover, besides its domains */
+export type ProjectFilters = { maxLatency: number | null; when: When; whenRange: WhenRange | null };
 
 export type RequestPhase = "idle" | "typing" | "sent" | "proposed" | "booking" | "booked" | "uploading" | "starting" | "started";
 export type TwinPhase = "running" | "event" | "stopping" | "stopped";
@@ -30,10 +33,11 @@ type DemoState = {
   signIn: () => Promise<void>;
 
   // The project made on the projects screen (front end only: the API has no
-  // projects). Creating one presets the catalogue's filters, and the
+  // projects). Creating one presets the catalogue's filters (capabilities,
+  // delay, when), and the
   // catalogue opens on the best matching lab once, on arrival.
   project: Project | null;
-  createProject: (project: Project, domains: Domain[]) => void;
+  createProject: (project: Project, filters: ProjectFilters) => void;
   renameProject: (name: string) => void;
   focusOnArrival: boolean;
   consumeFocusOnArrival: () => boolean;
@@ -89,7 +93,7 @@ type DemoState = {
 };
 
 const initial = {
-  theme: "dark" as Theme,
+  theme: "light" as Theme,
   navCollapsed: null as boolean | null,
   principal: null as Principal | null,
   signInPending: false,
@@ -152,8 +156,8 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     }
     return signingIn;
   },
-  createProject: (project, activeDomains) =>
-    set({ project, activeDomains, selectedTestbedId: null, focusOnArrival: true }),
+  createProject: (project, filters) =>
+    set({ project, activeDomains: project.domains, ...filters, selectedTestbedId: null, focusOnArrival: true }),
   renameProject: (name) =>
     set((s) => (s.project ? { project: { ...s.project, name } } : {})),
   consumeFocusOnArrival: () => {

@@ -1,27 +1,33 @@
 import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
-import { ApiPanel } from "../components/ApiPanel";
 import { twinSceneModule } from "../components/lazy";
 import { Icon, type IconName } from "../components/icons";
 import { TelemetryPanel } from "../components/TelemetryPanel";
+import { VrModal } from "../components/VrModal";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
-import { PHOTOS, clock } from "../data/look";
+import { clock } from "../data/look";
 import { OBSTACLE_EVENT, OBSTACLE_POSITION, PROPOSAL, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
 import { useReplay } from "../telemetry/useReplay";
+// Robot camera feed: Pexels video 16035050 ("Construction workers are
+// working on a tunnel"), Pexels License (free, no attribution required);
+// re-encoded to 960 px, 8 s, no sound.
+import robotCamVideo from "../assets/video/robot-camera.mp4";
+import robotCamPoster from "../assets/video/robot-camera.jpg";
+import { useMovable } from "./useMovable";
 import "./Twin.css";
 
 type TwinSceneProps = ComponentProps<typeof TwinSceneView>;
 
-const STATUS_LABEL: Record<string, string> = {
-  starting: "Starting",
-  running: "Running now",
-  stopping: "Stopping safely",
-  stopped: "Stopped",
-  completed: "Completed",
-};
+/* Checkpoints on the scenario timeline: what each kind looks like and says */
+const CHECKPOINT = {
+  alarm: { icon: "warning", label: "Safety alarm" },
+  obstacle: { icon: "cone", label: "Obstacle added" },
+  info: { icon: "robot", label: "Robot update" },
+} as const;
 
 // Three.js is most of the bundle: it is split out and preloaded by scene 2.
 function TwinScene(props: TwinSceneProps) {
@@ -52,9 +58,19 @@ export function Twin() {
   const [injected, setInjected] = useState<{ t: number; message: string }[]>([]);
   // Pause holds the simulation clock (the run itself keeps its booking)
   const [paused, setPaused] = useState(false);
-  // The details column (what's happening, how it's going, behind the
-  // portal) folds away to leave the simulation alone
-  const [details, setDetails] = useState(true);
+  // The live details column (what's happening, how it's going) stays
+  // folded at first, so the simulation has the whole view; "Live data" in
+  // the dock opens it
+  const [details, setDetails] = useState(false);
+  // "View it in VR": how to follow the run from a headset
+  const [vr, setVr] = useState(false);
+  // The run bar opens onto its details on demand
+  const [headOpen, setHeadOpen] = useState(false);
+  // The end-of-test card: closed by the user until the next run
+  const [dismissed, setDismissed] = useState(false);
+  // "See results" from a finished run: stop safely first, then go
+  const [toResults, setToResults] = useState(false);
+  const navigate = useNavigate();
   // The robot camera tile, bottom left: closed when the scene opens, as its
   // photo does not match the twin; the toggle still shows it
   const [camera, setCamera] = useState(false);
@@ -70,6 +86,14 @@ export function Twin() {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void root.current?.requestFullscreen?.().catch(() => undefined);
   };
+  // The live data and the robot camera can be moved around the scene by
+  // their headers. Docked on the right, the live data leave the 3D picture
+  // to centre on what is left.
+  const side = useMovable<HTMLDivElement>(root);
+  const sidePos = side.pos;
+  const cam = useMovable<HTMLElement>(root);
+  // The robot camera feed plays with the simulation
+  const feed = useRef<HTMLVideoElement>(null);
   const requestedFor = useRef<string | null>(null);
   // "Run again" after a stop: a new run restarts the scenario from zero
   const [run, setRun] = useState(0);
@@ -150,6 +174,12 @@ export function Twin() {
     };
   }, [phase, experimentId, settleExperiment, setPhase]);
 
+  // "See results" asked for a stop: go once the stop is confirmed
+  const stoppedNow = experiment?.status === "stopped" || phase === "stopped";
+  useEffect(() => {
+    if (toResults && stoppedNow) navigate("/results");
+  }, [toResults, stoppedNow, navigate]);
+
   // POST /experiments/{id}/start on the stopped experiment, then follow it
   // to `running` (as the request scene does for the first start)
   const runAgain = () => {
@@ -165,12 +195,33 @@ export function Twin() {
         }
         setInjected([]);
         setPaused(false);
+        setDismissed(false);
         setRun((r) => r + 1);
         setPhase("running");
       })
       .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => setRestarting(false));
   };
+
+  // Back to the start of the scenario, in the simulation only: the run
+  // itself goes on (after a stop, "Run test again" starts it again)
+  const restart = () => {
+    setDismissed(false);
+    setInjected([]);
+    setPaused(false);
+    setRun((r) => r + 1);
+    setPhase("running");
+  };
+
+  // Live while the scenario plays: not paused, not at its end, not stopped
+  const lastT = telemetry?.samples.at(-1)?.t ?? 30;
+  const feedPlaying = camera && experiment?.status === "running" && !paused && replay.t < lastT;
+  useEffect(() => {
+    const v = feed.current;
+    if (!v) return;
+    if (feedPlaying) void v.play().catch(() => undefined);
+    else v.pause();
+  }, [feedPlaying]);
 
   if (!experiment) {
     return (
@@ -191,15 +242,34 @@ export function Twin() {
   const samples = telemetry?.samples ?? [];
   const total = samples.length ? samples[samples.length - 1].t : 30;
   const progress = Math.min(1, replay.t / total);
+  // The scenario has played to its end: play becomes "replay"
+  const finished = running && replay.t >= total;
+  const alarms = replay.events.filter((e) => e.severity === "alarm").length;
+  // The end card: after the scenario's end or a stop, until closed
+  const ending = (finished || stopped) && !dismissed;
+  // Results need a stopped experiment: from a finished run, stop safely first
+  const seeResults = () => {
+    if (stopped) {
+      navigate("/results");
+      return;
+    }
+    setToResults(true);
+    setPhase("stopping");
+  };
+  const xrLab = nameOf(experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID) ?? TWIN_TESTBED_ID);
   const marks = [
     ...samples.flatMap((x) =>
-      (x.events ?? []).map((e) => ({ t: x.t, kind: e.severity === "alarm" ? "alarm" : "info", label: e.type.replace(/-/g, " ") })),
+      (x.events ?? []).map((e) => ({
+        t: x.t,
+        kind: (e.severity === "alarm" ? "alarm" : "info") as keyof typeof CHECKPOINT,
+        label: e.type.replace(/-/g, " "),
+      })),
     ),
-    ...injected.map((e) => ({ t: e.t, kind: "obstacle", label: "obstacle added" })),
+    ...injected.map((e) => ({ t: e.t, kind: "obstacle" as const, label: "obstacle added" })),
   ];
 
   return (
-    <div className="twin" ref={root}>
+    <div className={`twin${details && !sidePos ? " twin--details" : ""}${camera ? " twin--camera" : ""}`} ref={root}>
       <div className="twin__view">
         <Suspense fallback={<div className="twin__loading">Loading the digital twin…</div>}>
           <TwinScene
@@ -208,121 +278,319 @@ export function Twin() {
             alarm={replay.alarm !== null}
             obstacle={injected.length > 0}
             obstacleAt={OBSTACLE_POSITION}
-            coveredRight={details ? SIDE_COVER : 0}
+            coveredRight={details && !sidePos ? SIDE_COVER : 0}
           />
         </Suspense>
       </div>
 
-      <header className="twin__head">
-        <div className="twin__card glass">
-          <p className="twin__when">
-            <span className={`twin__status twin__status--${paused && running ? "paused" : experiment.status}`}>
-              {paused && running ? "Paused" : (STATUS_LABEL[experiment.status] ?? experiment.status)}
+      {/* The run bar, top left: one slim line (status, name, time, progress)
+          that opens on demand onto the labs, the timeline and the view */}
+      <header className={`run${headOpen ? " run--open" : ""}`}>
+        <div className="run__bar">
+          <button
+            type="button"
+            className="run__toggle"
+            aria-expanded={headOpen}
+            aria-controls="run-details"
+            onClick={() => setHeadOpen((o) => !o)}
+          >
+            <span
+              className={`run__ring${finished ? " run__ring--done" : ""}`}
+              role="progressbar"
+              aria-label="Scenario progress"
+              aria-valuenow={Math.round(progress * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              {finished ? (
+                <Icon name="check" size={14} />
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="run__ring-track" cx="12" cy="12" r="9" />
+                  <circle className="run__ring-fill" cx="12" cy="12" r="9" pathLength={100} strokeDasharray={`${progress * 100} 100`} />
+                </svg>
+              )}
             </span>
-            <span className="twin__clock">
-              {clock(replay.t)} of {hours} h
+            <span className="run__text">
+              <span className="run__name">{experiment.name}</span>
+              <span className={`run__time${finished ? " run__time--done" : paused && running ? " run__time--paused" : ""}`}>
+                {finished ? (
+                  <>Completed · {clock(total)}</>
+                ) : stopped ? (
+                  <>
+                    Stopped safely · {clock(Math.min(replay.t, total))} <span>of {clock(total)}</span>
+                  </>
+                ) : (
+                  <>
+                    {paused && running && "Paused · "}
+                    {clock(Math.min(replay.t, total))} <span>of {clock(total)}</span>
+                  </>
+                )}
+              </span>
             </span>
-          </p>
-          <h2 className="twin__name">{experiment.name}</h2>
-          <p className="twin__meta">
-            {names.join(" + ")} · <span className="twin__id">{experiment.id}</span>
-          </p>
-        <div className="timeline" aria-label={`Scenario time ${clock(replay.t)} of ${clock(total)}`}>
-            <div className="timeline__track">
-              <span className="timeline__fill" style={{ width: `${progress * 100}%` }} />
-              {marks.map((m) => (
-                <span
-                  key={`${m.t}-${m.kind}`}
-                  className={`timeline__mark timeline__mark--${m.kind} has-tip`}
-                  style={{ left: `${Math.min(100, (m.t / total) * 100)}%` }}
-                >
-                  <span className="tooltip" role="tooltip">
-                    <strong>{m.label[0].toUpperCase() + m.label.slice(1)}</strong>
-                    <span>at {clock(m.t)}</span>
-                  </span>
-                </span>
-              ))}
-              <span className="timeline__head" style={{ left: `${progress * 100}%` }} />
-            </div>
-            <span className="timeline__time">
-              {clock(Math.min(replay.t, total))} <span>/ {clock(total)}</span>
-            </span>
-          </div>
-
+            <Icon name="caretDown" size={16} className="run__caret" />
+          </button>
         </div>
-        <p className="twin__legend glass">
-          {running && <span className="key key--robot" />} Virtual world · {nameOf(TWIN_TESTBED_ID)}
-        </p>
+
+        {headOpen && (
+          <div id="run-details" className="run__details">
+            <div className="run__head">
+              <h2 className="run__title">{experiment.name}</h2>
+              <p className="run__labs">{names.join(" + ")}</p>
+            </div>
+            <dl className="run__facts">
+              <div>
+                <dt>Experiment</dt>
+                <dd className="run__mono">{experiment.id}</dd>
+              </div>
+              <div>
+                <dt>Booking used</dt>
+                <dd>
+                  <span className="run__mono">{clock(replay.t)}</span> of {hours} h
+                </dd>
+              </div>
+            </dl>
+            <div className="run__scenario">
+              <div className="run__label">
+                <span>Scenario</span>
+                <span className="run__mono">
+                  {clock(Math.min(replay.t, total))} <span className="run__faint">/ {clock(total)}</span>
+                </span>
+              </div>
+            <div className="timeline" aria-label={`Scenario time ${clock(replay.t)} of ${clock(total)}`}>
+              <div className="timeline__track">
+                <span className="timeline__fill" style={{ width: `${progress * 100}%` }} />
+                <span className="timeline__head" style={{ left: `${progress * 100}%` }} />
+                {marks.map((m) => (
+                  <span
+                    key={`${m.t}-${m.kind}`}
+                    tabIndex={0}
+                    className={`checkpoint checkpoint--${m.kind}${m.t <= replay.t ? " checkpoint--passed" : ""}${
+                      m.t / total > 0.65 ? " checkpoint--end" : m.t / total < 0.35 ? " checkpoint--start" : ""
+                    } has-tip`}
+                    style={{ left: `${Math.min(100, (m.t / total) * 100)}%` }}
+                  >
+                    <Icon name={CHECKPOINT[m.kind].icon} size={12} />
+                    <span className="tooltip" role="tooltip">
+                      <strong>{m.label[0].toUpperCase() + m.label.slice(1)}</strong>
+                      <span>
+                        {CHECKPOINT[m.kind].label} · {clock(m.t)}
+                        {m.t > replay.t ? " (coming up)" : ""}
+                      </span>
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+              {marks.length > 0 && (
+                <ul className="run__legend">
+                  {(["alarm", "obstacle", "info"] as const)
+                    .filter((k) => marks.some((m) => m.kind === k))
+                    .map((k) => (
+                      <li key={k}>
+                        <span className={`checkpoint checkpoint--${k} checkpoint--passed checkpoint--key`} aria-hidden="true">
+                          <Icon name={CHECKPOINT[k].icon} size={11} />
+                        </span>
+                        {CHECKPOINT[k].label}
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
+            <p className="run__source">
+              <span className="run__source-icon">
+                <Icon name="cube" size={14} />
+              </span>
+              <span>
+                Virtual world by <strong>{nameOf(TWIN_TESTBED_ID)}</strong>
+              </span>
+            </p>
+          </div>
+        )}
       </header>
 
-      <div className={`twin__side${details ? "" : " twin__side--closed"}`} aria-hidden={!details} inert={!details}>
+      {/* The view switch, top centre: this page shows the simulation; VR
+          explains how to follow the same run from a headset */}
+      <div className="views glass" role="group" aria-label="View">
+        <button type="button" className="views__seg views__seg--on" aria-pressed="true">
+          <Icon name="cube" size={16} /> Simulation
+          {running && !paused && !finished && <span className="views__live" aria-label="live" />}
+        </button>
+        <button type="button" className="views__seg" aria-pressed="false" aria-haspopup="dialog" onClick={() => setVr(true)}>
+          <Icon name="vr" size={16} /> View in VR
+        </button>
+      </div>
+
+      {/* The test is over (played to the end, or stopped safely): say so,
+          then offer the results or another run */}
+      {ending && (
+        <section className="done glass" aria-labelledby="done-title" role="status">
+          <span className={`done__icon${stopped ? " done__icon--stopped" : ""}`} aria-hidden="true">
+            <Icon name="check" size={22} />
+          </span>
+          <div className="done__text">
+            <h3 id="done-title">{stopped ? "Test stopped safely" : "Test complete"}</h3>
+            <p>
+              {stopped
+                ? `Both labs confirmed the stop at ${clock(Math.min(replay.t, total))}.`
+                : `The scenario ran to the end: ${clock(total)}, ${replay.events.length} events, ${alarms} safety ${alarms === 1 ? "alarm" : "alarms"} handled.`}
+            </p>
+          </div>
+          <div className="done__actions">
+            <button type="button" className="btn" onClick={stopped ? runAgain : restart} disabled={restarting || toResults}>
+              <Icon name="restart" size={17} /> {restarting ? "Starting…" : "Run again"}
+            </button>
+            <button type="button" className="btn btn--primary" onClick={seeResults} disabled={toResults}>
+              {toResults ? "Stopping safely…" : "See results"} <Icon name="arrowRight" size={17} />
+            </button>
+          </div>
+          <button type="button" className="close-btn done__close" aria-label="Close and keep watching" onClick={() => setDismissed(true)}>
+            <Icon name="x" size={16} />
+          </button>
+        </section>
+      )}
+
+      <div
+        ref={side.ref}
+        className={`twin__side${details ? "" : " twin__side--closed"}${sidePos ? " twin__side--moved" : ""}`}
+        style={sidePos ? { left: sidePos.x, top: sidePos.y } : undefined}
+        aria-hidden={!details}
+        inert={!details}
+      >
         <TelemetryPanel
           replay={replay}
           samples={telemetry?.samples ?? null}
           injected={injected}
           testbedNames={names}
           running={running}
+          live={finished || stopped ? "ended" : running && !paused ? "live" : "paused"}
+          handle={side.handle}
+          onClose={() => setDetails(false)}
         />
-        <ApiPanel />
       </div>
 
-      <figure className={`twin__camera glass${camera ? "" : " twin__camera--closed"}`} aria-hidden={!camera}>
-        <img src={PHOTOS.tunnel} alt="" />
-        <figcaption>
-          {running && <span className="twin__rec" />}
-          Robot camera{running ? " · live" : ""}
-          {sofia?.latencyMs !== undefined && <span className="twin__camlat">{sofia.latencyMs} ms</span>}
-        </figcaption>
+      {/* The robot's front camera: what the robot sees, with a light
+          viewfinder overlay; it flags a person in a red zone */}
+      <figure
+        ref={cam.ref}
+        className={`cam${camera ? "" : " cam--closed"}${replay.alarm ? " cam--alarm" : ""}${cam.pos ? " cam--moved" : ""}`}
+        style={cam.pos ? { left: cam.pos.x, top: cam.pos.y } : undefined}
+        aria-hidden={!camera}
+        inert={!camera}
+      >
+        <header
+          className="cam__head"
+          tabIndex={0}
+          aria-label="Robot camera panel: drag, or use the arrow keys, to move it. Double click to put it back."
+          {...cam.handle}
+        >
+          <Icon name="grip" size={16} className="cam__grip" />
+          <h2 className="cam__heading">Robot camera</h2>
+          {(feedPlaying || (paused && running)) && (
+            <span className={`live-tag live-tag--${feedPlaying ? "live" : "paused"}`}>{feedPlaying ? "Live" : "Paused"}</span>
+          )}
+          <button type="button" className="close-btn" aria-label="Close robot camera" onClick={() => setCamera(false)}>
+            <Icon name="x" size={16} />
+          </button>
+        </header>
+        <div className="cam__screen">
+          <video
+            ref={feed}
+            className="cam__video"
+            src={robotCamVideo}
+            poster={robotCamPoster}
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-label="Robot front camera"
+          />
+          <span className="cam__frame" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="cam__cross" aria-hidden="true" />
+          {replay.alarm && (
+            <p className="cam__alert">
+              <Icon name="warning" size={14} /> Person in red zone · robot stopped
+            </p>
+          )}
+          <figcaption className="cam__bar">
+            <span>CAM 01 · Front</span>
+            <span className="cam__stats">
+              {sofia?.latencyMs !== undefined && <span>{sofia.latencyMs} ms</span>}
+              <span>720p</span>
+              <span>{clock(Math.min(replay.t, total))}</span>
+            </span>
+          </figcaption>
+        </div>
       </figure>
 
-      <div className="twin__controls glass">
+      {/* The dock: the main actions only (play, add an obstacle, stop
+          safely) and live data; the rest under "More" */}
+      <div className="dock glass" role="toolbar" aria-label="Simulation controls">
         {stopped ? (
-          <>
-            <span className="twin__stopped">
+          <div className="dock__group">
+            <span className="dock__stopped">
               <Icon name="check" size={16} /> Stopped safely
             </span>
-            <button type="button" className="btn btn--primary" onClick={runAgain} disabled={restarting}>
-              <Icon name="play" /> {restarting ? "Starting…" : "Run again"}
-            </button>
-          </>
+            {/* the end card offers it too: here only once that card is closed */}
+            {!ending && (
+              <button type="button" className="btn btn--primary" onClick={runAgain} disabled={restarting}>
+                <Icon name="restart" size={17} /> {restarting ? "Starting…" : "Run test again"}
+              </button>
+            )}
+          </div>
         ) : (
-          <>
+          <div className="dock__group">
             <button
               type="button"
-              className="twin__play has-tip"
-              onClick={() => setPaused((p) => !p)}
+              className="dock__play has-tip"
+              onClick={finished ? restart : () => setPaused((p) => !p)}
               disabled={!controlsOn}
-              aria-label={paused ? "Resume the simulation" : "Pause the simulation"}
+              aria-label={finished ? "Replay from the start" : paused ? "Resume the simulation" : "Pause the simulation"}
             >
-              <Icon name={paused ? "play" : "pause"} size={18} />
+              <Icon name={finished ? "restart" : paused ? "play" : "pause"} size={18} />
               <span className="tooltip" aria-hidden="true">
-                {paused ? "Resume" : "Pause"}
+                {finished ? "Replay" : paused ? "Resume" : "Pause"}
               </span>
             </button>
             <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!controlsOn}>
               <Icon name="cone" /> Add an obstacle
             </button>
+            {/* the safety action: always in reach, always red */}
             <button type="button" className="btn btn--danger" onClick={() => setPhase("stopping")} disabled={!controlsOn}>
               <Icon name="stop" /> Stop safely
             </button>
-          </>
+          </div>
         )}
-        <span className="twin__sep" aria-hidden="true" />
-        <Tool
-          icon="camera"
-          on={camera}
-          label={camera ? "Hide robot camera" : "Show robot camera"}
-          onClick={() => setCamera((c) => !c)}
-        />
-        <Tool
-          icon="pulse"
-          on={details}
-          label={details ? "Hide live details" : "Show live details"}
-          alert={!details && replay.alarm !== null}
-          onClick={() => setDetails((d) => !d)}
-        />
-        <Tool icon={full ? "exitFullscreen" : "fullscreen"} on={full} label={full ? "Exit full screen" : "Full screen"} onClick={toggleFull} />
+        <span className="dock__sep" aria-hidden="true" />
+        <div className="dock__group">
+          <button
+            type="button"
+            className={`dock__tool has-tip${details ? " dock__tool--on" : ""}`}
+            aria-pressed={details}
+            aria-label="Live data"
+            onClick={() => setDetails((d) => !d)}
+          >
+            <Icon name="pulse" size={18} />
+            {!details && replay.alarm !== null && <span className="dock__alert" aria-hidden="true" />}
+            <span className="tooltip" aria-hidden="true">
+              {details ? "Hide live data" : "Show live data"}
+            </span>
+          </button>
+          <More
+            items={[
+              ...(stopped ? [] : [{ icon: "restart" as IconName, label: "Restart simulation", disabled: !controlsOn, onSelect: restart }]),
+              { icon: "camera", label: "Robot camera", checked: camera, onSelect: () => setCamera((c) => !c) },
+              { icon: full ? "exitFullscreen" : "fullscreen", label: full ? "Exit full screen" : "Full screen", onSelect: toggleFull },
+            ]}
+          />
+        </div>
       </div>
+      <VrModal open={vr} onClose={() => setVr(false)} experimentId={experiment.id} xrLab={xrLab} />
       {error && (
         <p role="alert" className="twin__error">
           {error}
@@ -332,16 +600,76 @@ export function Twin() {
   );
 }
 
-/* A view tool in the controls bar: round icon button, tinted while on, with
-   a tooltip above it (also on keyboard focus). */
-function Tool({ icon, on, label, alert, onClick }: { icon: IconName; on: boolean; label: string; alert?: boolean; onClick: () => void }) {
+type MoreItem = { icon: IconName; label: string; checked?: boolean; disabled?: boolean; onSelect: () => void };
+
+/* "More": the secondary tools, in a menu that opens above the dock. Closes
+   on a choice, a click outside or Escape (the focus goes back to it). */
+function More({ items }: { items: MoreItem[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", key);
+    root.current?.querySelector<HTMLElement>("[role^=menuitem]:not(:disabled)")?.focus();
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
   return (
-    <button type="button" className={`twin__tool has-tip${on ? " twin__tool--on" : ""}`} aria-pressed={on} aria-label={label} onClick={onClick}>
-      <Icon name={icon} size={18} />
-      {alert && <span className="twin__alert-dot" aria-hidden="true" />}
-      <span className="tooltip" aria-hidden="true">
-        {label}
-      </span>
-    </button>
+    <div className="more" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className={`dock__tool has-tip${open ? " dock__tool--on" : ""}`}
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="more" size={20} />
+        {!open && (
+          <span className="tooltip" aria-hidden="true">
+            More
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="more__menu" role="menu" aria-label="More">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+              aria-checked={item.checked}
+              className="more__item"
+              disabled={item.disabled}
+              onClick={() => {
+                item.onSelect();
+                setOpen(false);
+              }}
+            >
+              <Icon name={item.icon} size={17} />
+              <span>{item.label}</span>
+              {item.checked !== undefined && (
+                <span className={`more__switch${item.checked ? " more__switch--on" : ""}`} aria-hidden="true" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

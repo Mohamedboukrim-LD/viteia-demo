@@ -36,12 +36,12 @@ export const steps: Record<string, Step[]> = {
   ],
   "/catalog": [
     {
-      label: "Show the light theme",
-      run: () => useDemoStore.getState().setTheme("light"),
+      label: "Show the dark theme",
+      run: () => useDemoStore.getState().setTheme("dark"),
     },
     {
-      label: "Back to the dark theme",
-      run: () => useDemoStore.getState().setTheme("dark"),
+      label: "Back to the light theme",
+      run: () => useDemoStore.getState().setTheme("light"),
     },
     {
       label: "Filter: digital twin",
