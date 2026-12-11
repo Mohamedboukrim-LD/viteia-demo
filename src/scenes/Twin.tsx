@@ -55,8 +55,9 @@ export function Twin() {
   // The details column (what's happening, how it's going, behind the
   // portal) folds away to leave the simulation alone
   const [details, setDetails] = useState(true);
-  // The robot camera tile, bottom left
-  const [camera, setCamera] = useState(true);
+  // The robot camera tile, bottom left: closed when the scene opens, as its
+  // photo does not match the twin; the toggle still shows it
+  const [camera, setCamera] = useState(false);
   // Browser full screen, for the simulation only
   const root = useRef<HTMLDivElement>(null);
   const [full, setFull] = useState(false);

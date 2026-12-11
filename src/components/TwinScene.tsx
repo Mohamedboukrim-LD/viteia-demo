@@ -131,7 +131,7 @@ const ROUTE_END = 11;
 const NEAR_M = 3;
 
 /* A floating label over an object in the simulation */
-function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "robot" | "alert" }) {
+function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "alert" }) {
   return (
     <Html position={position} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
       <span className={`sim-tag${tone ? ` sim-tag--${tone}` : ""}`}>{children}</span>
@@ -592,9 +592,6 @@ function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
       <Scanner active={moving} />
       {/* headlight: a cool pool on the road ahead */}
       <pointLight position={[1.4, 0.8, 0]} intensity={C.tunnelGlow / 6} distance={6} decay={2} color={C.zone} />
-      <Tag position={[0, 1.75, 0]} tone="robot">
-        Robot · {speed.toFixed(1)} m/s
-      </Tag>
       <mesh position={[0, 0.72, 0]} castShadow>
         <boxGeometry args={[1.25, 0.28, 0.5]} />
         <meshStandardMaterial color={C.robot} metalness={0.4} roughness={0.5} />

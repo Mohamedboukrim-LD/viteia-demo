@@ -24,7 +24,6 @@
   user-select: none;
 }
 
-.sim-tag--robot { background: var(--action); color: var(--action-ink); font-family: var(--font-mono); font-size: 11px; }
 
 .sim-tag--alert {
   background: var(--warn);
