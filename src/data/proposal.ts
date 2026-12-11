@@ -69,8 +69,11 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
 export const TWIN_TESTBED_ID = "tb-sofia-robotics";
 
 /* Where TwinScene drops the boulder, in the scenario frame. One value for the
-   API payload and the view. */
-export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: -1 };
+   API payload and the view. On the robot's route, before the tunnel mouth
+   (11 m): the robot meets it at the end of the scenario, whenever it is
+   added. Added once the worker has left (00:26), it lands about 3 m ahead of
+   the robot. */
+export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: 0 };
 
 export const OBSTACLE_EVENT: ExperimentEvent = {
   type: "obstacle",
@@ -84,3 +87,8 @@ export const OBSTACLE_PLACE = "tunnel entrance";
 
 export const obstacleInjectedMessage = (eventId: string) =>
   `Obstacle injected at the ${OBSTACLE_PLACE} (${eventId})`;
+
+/* The recorded run with the obstacle, as the mock names it in openapi.yaml
+   (telemetry and results): the robot detects the obstacle and stops 1 m
+   before it at t = 30. A real API answers with what the testbed recorded. */
+export const OBSTACLE_RUN_EXAMPLE = "highwayTwinObstacle";
