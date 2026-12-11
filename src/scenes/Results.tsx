@@ -279,15 +279,6 @@ export function Results() {
                       <small>The Board checks these results</small>
                     </span>
                   </li>
-                  <li className="next__step">
-                    <span className="next__icon">
-                      <Icon name="award" size={18} />
-                    </span>
-                    <span>
-                      <strong>Get your certificate</strong>
-                      <small>Once the review is approved</small>
-                    </span>
-                  </li>
                 </ol>
               </section>
               <ApiPanel />

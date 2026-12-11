@@ -378,8 +378,8 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   tooltip. "What's happening now" shows the three latest events. The robot
   camera is a photo tile.
 - Results: "What happens next" keeps only the Technical Advisory Board
-  review and the certificate. The verified card shows the per-testbed
-  figures and the conformance suite.
+  review; the certificate is left out (nothing in the API issues one). The
+  verified card shows the per-testbed figures and the conformance suite.
 - "Behind the portal" keeps the prototype's calls, with what each one did in
   plain words (`src/api/explain.ts`); it can be folded. In scene 3 it shows
   the latest calls; in the results only the calls, as the documentation
