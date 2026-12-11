@@ -81,6 +81,10 @@ type DemoState = {
   setTwinPhase: (phase: TwinPhase) => void;
   telemetry: TelemetryBatch | null;
   setTelemetry: (b: TelemetryBatch | null) => void;
+  // The obstacle injected in this run (its event id from POST /events), one
+  // per run: the telemetry and the results are then those of the run with it.
+  obstacleEventId: string | null;
+  setObstacleEventId: (id: string | null) => void;
   // Results scene
   showDocs: boolean;
   setShowDocs: (v: boolean) => void;
@@ -111,6 +115,7 @@ const initial = {
   experiment: null as Experiment | null,
   twinPhase: "running" as TwinPhase,
   telemetry: null as TelemetryBatch | null,
+  obstacleEventId: null as string | null,
   showDocs: false,
 };
 
@@ -217,6 +222,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   },
   setTwinPhase: (twinPhase) => set({ twinPhase }),
   setTelemetry: (telemetry) => set({ telemetry }),
+  setObstacleEventId: (obstacleEventId) => set({ obstacleEventId }),
   setShowDocs: (showDocs) => set({ showDocs }),
   // Theme survives a reset on purpose: the recording starts in the chosen theme.
   // The token does not: the next take signs in again, in the API log too.

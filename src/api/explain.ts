@@ -10,6 +10,7 @@ const RULES: { method: string; path: RegExp; text: string }[] = [
   { method: "POST", path: /^\/experiments$/, text: "created the experiment from the booking" },
   { method: "POST", path: /^\/experiments\/[^/]+\/start$/, text: "asked both labs to start the run" },
   { method: "GET", path: /^\/status-changes/, text: "followed the run until both labs answered" },
+  { method: "GET", path: /^\/experiments\/[^/]+\/telemetry\?since=/, text: "read what the robot did about the obstacle" },
   { method: "GET", path: /^\/experiments\/[^/]+\/telemetry$/, text: "read the live figures of the run" },
   { method: "POST", path: /^\/experiments\/[^/]+\/events$/, text: "dropped an obstacle into the twin" },
   { method: "POST", path: /^\/experiments\/[^/]+\/stop$/, text: "asked both labs to stop safely" },

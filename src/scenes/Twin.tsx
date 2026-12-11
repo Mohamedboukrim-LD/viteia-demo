@@ -7,9 +7,17 @@ import { Icon, type IconName } from "../components/icons";
 import { TelemetryPanel } from "../components/TelemetryPanel";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { PHOTOS, clock } from "../data/look";
-import { OBSTACLE_EVENT, OBSTACLE_POSITION, PROPOSAL, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
+import {
+  OBSTACLE_EVENT,
+  OBSTACLE_POSITION,
+  OBSTACLE_RUN_EXAMPLE,
+  PROPOSAL,
+  TWIN_TESTBED_ID,
+  obstacleInjectedMessage,
+} from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
+import { mergeSamples } from "../telemetry/merge";
 import { useReplay } from "../telemetry/useReplay";
 import "./Twin.css";
 
@@ -47,6 +55,8 @@ export function Twin() {
   const setPhase = useDemoStore((s) => s.setTwinPhase);
   const telemetry = useDemoStore((s) => s.telemetry);
   const setTelemetry = useDemoStore((s) => s.setTelemetry);
+  const obstacleEventId = useDemoStore((s) => s.obstacleEventId);
+  const setObstacleEventId = useDemoStore((s) => s.setObstacleEventId);
   const testbeds = useDemoStore((s) => s.testbeds);
   const [error, setError] = useState<string | null>(null);
   const [injected, setInjected] = useState<{ t: number; message: string }[]>([]);
@@ -96,19 +106,42 @@ export function Twin() {
       .catch((e: unknown) => setError(errorMessage(e)));
   }, [experiment, telemetry, setTelemetry]);
 
-  // Phase "event": POST /experiments/{id}/events with the scripted stimulus.
+  // Keyed on the id: storing a new status of the experiment must not run the
+  // phase effects below again.
+  const experimentId = experiment?.id;
+
+  // One obstacle per run, while the scenario runs: the robot meets it at the
+  // end of the scenario, so after the end it could not react any more.
+  const obstacleOpen = !obstacleEventId && !replay.finished;
+
+  // Phase "event": POST /experiments/{id}/events with the scripted stimulus,
+  // then GET /telemetry?since= for what the robot does about it. The stop
+  // comes from the testbed's telemetry, not from the portal.
   useEffect(() => {
-    if (phase !== "event" || !experiment) return;
+    if (phase !== "event" || !experimentId) return;
+    if (!obstacleOpen) {
+      setPhase("running");
+      return;
+    }
     let cancelled = false;
-    tracked({ method: "POST", path: `/experiments/${experiment.id}/events`, request: OBSTACLE_EVENT }, 202, () =>
-      api.injectEvent(experiment.id, OBSTACLE_EVENT),
+    const at = replay.t;
+    // Samples up to here are already received; the reading replaces the rest
+    const since = Math.floor(at);
+    const telemetryPath = `/experiments/${experimentId}/telemetry${since ? `?since=${since}` : ""}`;
+    tracked({ method: "POST", path: `/experiments/${experimentId}/events`, request: OBSTACLE_EVENT }, 202, () =>
+      api.injectEvent(experimentId, OBSTACLE_EVENT),
     )
       .then((ack) => {
         if (cancelled) return;
-        setInjected((list) => [
-          ...list,
-          { t: replay.t, message: obstacleInjectedMessage(ack.eventId) },
-        ]);
+        setInjected((list) => [...list, { t: at, message: obstacleInjectedMessage(ack.eventId) }]);
+        setObstacleEventId(ack.eventId);
+        return tracked({ method: "GET", path: telemetryPath }, 200, () =>
+          api.getTelemetry(experimentId, since, OBSTACLE_RUN_EXAMPLE),
+        ).then((batch) => {
+          const replayed = useDemoStore.getState().telemetry;
+          if (cancelled || !replayed) return;
+          setTelemetry({ ...replayed, samples: mergeSamples(replayed.samples, batch.samples, since) });
+        });
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(errorMessage(e));
@@ -119,13 +152,11 @@ export function Twin() {
     return () => {
       cancelled = true;
     };
-    // replay.t is read once, at injection time, on purpose.
+    // replay.t and obstacleOpen are read once, at injection time, on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, experiment, setPhase]);
+  }, [phase, experimentId, setPhase]);
 
   // Phase "stopping": POST /experiments/{id}/stop. The replay freezes.
-  // Keyed on the id: storing the `stopping` experiment must not run it again.
-  const experimentId = experiment?.id;
   useEffect(() => {
     if (phase !== "stopping" || !experimentId) return;
     let cancelled = false;
@@ -165,6 +196,12 @@ export function Twin() {
         }
         setInjected([]);
         setPaused(false);
+        if (useDemoStore.getState().obstacleEventId) {
+          // The new run has no obstacle: read the telemetry again from the start
+          setObstacleEventId(null);
+          requestedFor.current = null;
+          setTelemetry(null);
+        }
         setRun((r) => r + 1);
         setPhase("running");
       })
@@ -232,7 +269,7 @@ export function Twin() {
               <span className="timeline__fill" style={{ width: `${progress * 100}%` }} />
               {marks.map((m) => (
                 <span
-                  key={`${m.t}-${m.kind}`}
+                  key={`${m.t}-${m.kind}-${m.label}`}
                   className={`timeline__mark timeline__mark--${m.kind} has-tip`}
                   style={{ left: `${Math.min(100, (m.t / total) * 100)}%` }}
                 >
@@ -299,7 +336,7 @@ export function Twin() {
                 {paused ? "Resume" : "Pause"}
               </span>
             </button>
-            <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!controlsOn}>
+            <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!controlsOn || !obstacleOpen}>
               <Icon name="cone" /> Add an obstacle
             </button>
             <button type="button" className="btn btn--danger" onClick={() => setPhase("stopping")} disabled={!controlsOn}>
