@@ -128,19 +128,28 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
 /* The testbed whose virtual world the twin view (scene 3) shows. */
 export const TWIN_TESTBED_ID = "tb-sofia-robotics";
 
-/* Where TwinScene drops the boulder, in the scenario frame. One value for the
-   API payload and the view. */
-export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: -1 };
+/* How far ahead of the robot an injected obstacle lands, in metres, and
+   the stretch of the route it can land on (the route runs along x). */
+export const OBSTACLE_AHEAD = 4;
+const ROUTE_SPAN = { from: -9, to: 10 };
 
-export const OBSTACLE_EVENT: ExperimentEvent = {
+/* Where the obstacle lands: on the route, a few metres ahead of the robot,
+   so the robot meets it in view. In the scenario frame, as the API payload
+   carries it. */
+export const obstacleAhead = (robot?: { x?: number } | null) => ({
+  x: Math.min(ROUTE_SPAN.to, Math.max(ROUTE_SPAN.from, (robot?.x ?? -12) + OBSTACLE_AHEAD)),
+  y: 0,
+  z: 0,
+});
+
+export const obstacleEvent = (position: { x: number; y: number; z: number }): ExperimentEvent => ({
   type: "obstacle",
   testbedId: TWIN_TESTBED_ID,
-  payload: { position: OBSTACLE_POSITION, size: "large" },
-};
+  payload: { position, size: "large" },
+});
 
-/* Where the obstacle lands, as the telemetry panel names it. Demo content:
-   the API payload above carries a position, not a place name. */
-export const OBSTACLE_PLACE = "tunnel entrance";
+/* Where the obstacle lands, as the run card names it. Demo content: the API
+   payload above carries a position, not a place name. */
+export const OBSTACLE_PLACE = "on the route ahead of the robot";
 
-export const obstacleInjectedMessage = (eventId: string) =>
-  `Obstacle injected at the ${OBSTACLE_PLACE} (${eventId})`;
+export const obstacleInjectedMessage = (eventId: string) => `Obstacle placed ${OBSTACLE_PLACE} (${eventId})`;

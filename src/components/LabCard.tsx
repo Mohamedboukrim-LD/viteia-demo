@@ -66,7 +66,7 @@ export function LabCard({ testbed: t, onClose, added, onToggleAdd }: Props) {
 
       <div className="lab__panel">
         <p className="lab__slot">
-          <Icon name="calendar" size={16} /> Next free slot · {slot(PROPOSAL.window.start)}
+          <Icon name="calendar" size={20} /> Next free slot · {slot(PROPOSAL.window.start)}
         </p>
         <dl>
           {engines && (

@@ -1154,7 +1154,7 @@ paths:
               example:
                 subject: usr-7f3a
                 kind: person
-                displayName: Demo user
+                displayName: Eleanor Hughes
                 organisation: { id: org-demo-construction, name: Demo construction company, country: BG }
                 roles: [user]
                 scopes: [testbeds:read, bookings:write, experiments:write, telemetry:read, results:read, assets:write]
@@ -1473,7 +1473,7 @@ paths:
                 items:
                   - { id: usr-2b91, email: it-admin@demo-construction.example, displayName: IT admin, roles: [organisation-admin], status: active, invitedAt: '2027-01-12T09:00:00Z', lastSignInAt: '2027-02-02T08:10:00Z' }
                   - { id: usr-c044, email: site-engineer@demo-construction.example, roles: [user], status: invited, invitedAt: '2027-02-02T08:15:00Z', lastSignInAt: null }
-                  - { id: usr-7f3a, email: demo-user@demo-construction.example, displayName: Demo user, roles: [user], status: active, invitedAt: '2027-01-12T09:30:00Z', lastSignInAt: '2027-02-03T09:03:00Z' }
+                  - { id: usr-7f3a, email: eleanor.hughes@demo-construction.example, displayName: Eleanor Hughes, roles: [user], status: active, invitedAt: '2027-01-12T09:30:00Z', lastSignInAt: '2027-02-03T09:03:00Z' }
                 nextCursor: null
         '403':
           $ref: '#/components/responses/Forbidden'
@@ -1562,8 +1562,8 @@ paths:
                 $ref: '#/components/schemas/Member'
               example:
                 id: usr-7f3a
-                email: demo-user@demo-construction.example
-                displayName: Demo user
+                email: eleanor.hughes@demo-construction.example
+                displayName: Eleanor Hughes
                 roles: [user, organisation-admin]
                 status: active
                 invitedAt: '2027-01-12T09:30:00Z'

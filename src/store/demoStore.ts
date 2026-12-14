@@ -3,8 +3,14 @@ import { auth } from "../api/auth";
 import { api, errorMessage, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 import { isTransitional, settle, type Settled } from "../api/settle";
+import { usePlanStore } from "./planStore";
 
 export type Theme = "dark" | "light";
+export type Contrast = "standard" | "medium" | "high";
+/** Interface language (Settings). The demo's screens are written in English
+    only: the choice is kept, and the page stays lang="en" so screen readers
+    read it in the right voice. */
+export type Language = "en" | "de" | "es" | "fr" | "it" | "pl" | "pt";
 
 /** "custom": the dates in `whenRange` (yyyy-mm-dd, both days included) */
 export type When = "anytime" | "this week" | "next 2 weeks" | "next month" | "custom";
@@ -20,10 +26,20 @@ export type TwinPhase = "running" | "event" | "stopping" | "stopped";
 type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /** Contrast level (Settings, Accessibility), in the light and the dark
+      theme alike: standard, medium (WCAG AA text) or high (AAA text) */
+  contrast: Contrast;
+  setContrast: (contrast: Contrast) => void;
+  language: Language;
+  setLanguage: (language: Language) => void;
   // Sidebar: null follows the scene (rail on the twin, full elsewhere);
   // true or false once the user has used the collapse button.
   navCollapsed: boolean | null;
   setNavCollapsed: (collapsed: boolean) => void;
+  /** The furthest journey step opened in this take (0 Discover … 3 Results,
+      -1 none): a step once reached stays open in the sidebar */
+  journeyReached: number;
+  reachJourney: (step: number) => void;
 
   // Who is signed in, from GET /auth/me after the token exchange. The
   // sign-in screen shows the exchange in progress and a refused one.
@@ -94,7 +110,10 @@ type DemoState = {
 
 const initial = {
   theme: "light" as Theme,
+  contrast: "standard" as Contrast,
+  language: "en" as Language,
   navCollapsed: null as boolean | null,
+  journeyReached: -1,
   principal: null as Principal | null,
   signInPending: false,
   signInError: null as string | null,
@@ -136,7 +155,10 @@ let generation = 0;
 export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
+  setContrast: (contrast) => set({ contrast }),
+  setLanguage: (language) => set({ language }),
   setNavCollapsed: (navCollapsed) => set({ navCollapsed }),
+  reachJourney: (step) => set((s) => (step > s.journeyReached ? { journeyReached: step } : s)),
   // POST /auth/token (grant `federated`), then GET /auth/me.
   signIn: () => {
     if (get().principal) return Promise.resolve();
@@ -222,14 +244,16 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   setTwinPhase: (twinPhase) => set({ twinPhase }),
   setTelemetry: (telemetry) => set({ telemetry }),
   setShowDocs: (showDocs) => set({ showDocs }),
-  // Theme survives a reset on purpose: the recording starts in the chosen theme.
+  // Theme, contrast and language survive a reset on purpose: the recording starts in
+  // the chosen look.
   // The token does not: the next take signs in again, in the API log too.
   reset: () => {
     generation++;
     settling = null;
     auth.set(null);
     useApiLog.getState().clear();
-    set((s) => ({ ...initial, theme: s.theme }));
+    usePlanStore.getState().reset();
+    set((s) => ({ ...initial, theme: s.theme, contrast: s.contrast, language: s.language }));
   },
 }));
 

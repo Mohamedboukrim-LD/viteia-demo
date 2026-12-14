@@ -1,3 +1,4 @@
+import { continueToBooking, directorAnswerAll, directorDescribe, directorReadyAll } from "../plan/actions";
 import { useDemoStore } from "../store/demoStore";
 
 /* Every scene is a route. Each press of the space bar runs the next step of the
@@ -56,22 +57,39 @@ export const steps: Record<string, Step[]> = {
       run: () => useDemoStore.getState().setSelectedTestbedId("tb-sofia-robotics"),
     },
     {
+      label: "Add Sofia Robotics Lab and Oulu 5G/XR Lab to the request",
+      run: () => {
+        const demo = useDemoStore.getState();
+        for (const id of ["tb-sofia-robotics", "tb-oulu-5g-xr"]) {
+          if (!useDemoStore.getState().requestLabIds.includes(id)) demo.toggleRequestLab(id);
+        }
+      },
+    },
+    {
       label: "Go to the request scene",
       run: (navigate) => navigate("/request"),
     },
   ],
   "/request": [
     {
-      label: "Type the request",
-      run: () => useDemoStore.getState().setRequestPhase("typing"),
+      label: "Describe the test to the assistant: it drafts the plan",
+      run: () => directorDescribe(),
     },
     {
-      label: "Assistant proposes two testbeds",
-      run: () => useDemoStore.getState().setRequestPhase("proposed"),
+      label: "Answer the assistant's questions with its suggestions, then see the summary",
+      run: () => directorAnswerAll(),
+    },
+    {
+      label: "Continue to booking",
+      run: () => continueToBooking(),
     },
     {
       label: "Book the resources (POST /bookings)",
       run: () => useDemoStore.getState().setRequestPhase("booking"),
+    },
+    {
+      label: "Get everything ready for test day: upload, test the connection, ship the robot (simulated)",
+      run: () => directorReadyAll(),
     },
     {
       label: "Upload the site model, create and start the experiment (POST /assets, /experiments, /start)",

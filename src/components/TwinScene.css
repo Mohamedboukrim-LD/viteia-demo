@@ -39,6 +39,9 @@
 
 .sim-tag--alert .sim-tag__dot { background: currentColor; }
 
+/* An added obstacle: the plain tag with an amber light */
+.sim-tag--warn .sim-tag__dot { background: var(--warn); }
+
 @keyframes sim-tag-alert {
   50% { transform: scale(1.06); }
 }

@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { Domain, Testbed } from "../api/client";
-import { ASSISTANT_LEAD, ASSISTANT_REPLY, OBSTACLE_EVENT, OBSTACLE_PLACE, assistantFor, obstacleInjectedMessage } from "./proposal";
+import { ASSISTANT_LEAD, ASSISTANT_REPLY, OBSTACLE_AHEAD, OBSTACLE_PLACE, assistantFor, obstacleAhead, obstacleEvent, obstacleInjectedMessage } from "./proposal";
 
 describe("obstacle event", () => {
   it("carries a position, not a place name", () => {
-    expect(OBSTACLE_EVENT.payload).not.toHaveProperty("location");
-    expect(OBSTACLE_EVENT.payload?.position).toEqual({ x: 10.5, y: 0, z: -1 });
+    const event = obstacleEvent({ x: 1, y: 0, z: 0 });
+    expect(event.payload).not.toHaveProperty("location");
+    expect(event.payload?.position).toEqual({ x: 1, y: 0, z: 0 });
+  });
+
+  it("lands on the route, ahead of the robot", () => {
+    expect(obstacleAhead({ x: -3 })).toEqual({ x: -3 + OBSTACLE_AHEAD, y: 0, z: 0 });
+    // before the first sample, and near the tunnel, it stays on the route
+    expect(obstacleAhead(null).x).toBe(-12 + OBSTACLE_AHEAD);
+    expect(obstacleAhead({ x: 10 }).x).toBe(10);
   });
 
   it("is announced with the scripted place and the acknowledged event id", () => {
     const message = obstacleInjectedMessage("ev-0007");
-    expect(message).toBe("Obstacle injected at the tunnel entrance (ev-0007)");
+    expect(message).toBe("Obstacle placed on the route ahead of the robot (ev-0007)");
     expect(message).toContain(OBSTACLE_PLACE);
     expect(message).not.toContain("undefined");
   });

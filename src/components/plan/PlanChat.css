@@ -1,0 +1,258 @@
+/* The conversation of "Tell us about your test": the log scrolls, the
+   booking bar and the message box stay at the bottom */
+.pchat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* The log grows with the page; the page scrolls */
+.pchat__log {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 18px;
+  padding: 0 0 20px;
+}
+
+/* The booking bar and the message box stay at the bottom of the screen,
+   the conversation fading out under them */
+.pchat__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  gap: 12px;
+  padding: 16px 0 24px;
+  background: linear-gradient(transparent, var(--paper) 18px);
+}
+
+.pchat__msg { display: grid; gap: 6px; }
+
+.pchat__msg--assistant {
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  max-width: 680px;
+  animation: pchat-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.pchat__msg--user {
+  justify-items: end;
+  animation: pchat-in 0.25s ease-out;
+}
+
+@keyframes pchat-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* The assistant's mark is the Viteia logo */
+.pchat__mark { display: block; width: 32px; height: 32px; }
+.pchat__mark svg { display: block; }
+
+/* The plan card, under the assistant's mark */
+.pchat__plan { padding-left: 44px; animation: pchat-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1); }
+
+/* The first line sits on the mark's centre, as in Claude: a 32 px mark,
+   a 24 px line, 4 px above it */
+.pchat__body { display: grid; gap: 6px; justify-items: start; min-width: 0; padding-top: 4px; }
+
+.pchat__lead { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 24px; }
+.pchat__msg--question .pchat__body { justify-items: stretch; }
+.pchat__text { margin: 0; color: var(--ink); font-size: 0.9875rem; line-height: 24px; }
+.pchat__lead + .pchat__text { color: var(--ink-soft); }
+
+.pchat__bubble {
+  max-width: 82%;
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--bubble);
+  color: var(--bubble-ink);
+  font-size: 0.9875rem;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.pchat__file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: var(--text-s);
+  font-weight: 500;
+}
+
+.pchat__file svg { color: var(--signal); }
+
+/* Suggestions: a question to ask (outlined) or something to do (tinted) */
+.pchat__chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+.pchat__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-s);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pchat__chip:hover:not(:disabled) { border-color: var(--action); }
+
+.pchat__chip--do {
+  border-color: transparent;
+  background: var(--action-soft);
+  color: var(--action);
+  font-weight: 500;
+}
+
+.pchat__chip--do:hover:not(:disabled) { border-color: var(--action); }
+.pchat__chip:disabled { opacity: 0.55; cursor: default; }
+.pchat__chip--done:disabled { opacity: 1; background: var(--ok-soft); color: var(--ok); }
+
+/* The user's own edits, as quiet notes */
+.pchat__note {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.pchat__note span { color: var(--ink-faint); }
+
+/* The assistant at work */
+.pchat__busy .pchat__text { display: flex; align-items: center; gap: 10px; min-height: 24px; color: var(--ink-soft); }
+
+.pchat__dots { display: inline-flex; gap: 4px; }
+
+.pchat__dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--action);
+  animation: pchat-dot 1s ease-in-out infinite;
+}
+
+.pchat__dots i:nth-child(2) { animation-delay: 0.15s; }
+.pchat__dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes pchat-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+/* Above the message box: the plan's progress and the way to booking */
+.pdock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+:root[data-theme="dark"] .pdock { background: var(--surface-2); }
+
+.pdock__prog { display: grid; grid-auto-flow: column; grid-auto-columns: 10px; gap: 3px; flex: none; }
+
+.pdock__seg {
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.pdock__seg--done { background: var(--ok); }
+.pdock__seg--review { background: var(--action); opacity: 0.6; }
+.pdock__seg--gap { background: var(--warn); }
+
+.pdock__text {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+
+.pdock--ready .pdock__text { color: var(--ok); font-weight: 600; }
+.pdock__go { flex: none; min-height: 38px; padding: 0 16px; font-size: var(--text-s); }
+
+/* The composer */
+.pchat__input {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 6px 6px 6px 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 26px;
+  background: var(--surface);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pchat__input:focus-within {
+  border-color: var(--action);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action) 24%, transparent);
+}
+
+.pchat__input textarea {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  max-height: 200px;
+  box-sizing: border-box;
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+  resize: none;
+  scrollbar-width: thin;
+}
+
+.pchat__input textarea:focus-visible { outline: none; box-shadow: none; }
+.pchat__input textarea::placeholder { color: var(--ink-faint); }
+
+.pchat__attach {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.pchat__attach:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.pchat__attach:disabled { opacity: 0.5; cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pchat__msg--assistant,
+  .pchat__msg--user,
+  .pchat__plan,
+  .pchat__dots i { animation: none; }
+}
+
+/* Several assistant messages in a row: one mark, on the first, as in Claude */
+.pchat__msg--assistant + .pchat__msg--assistant { margin-top: -6px; }
+.pchat__msg--assistant + .pchat__msg--assistant > .pchat__mark { visibility: hidden; }

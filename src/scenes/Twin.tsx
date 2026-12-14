@@ -1,4 +1,4 @@
-import { Suspense, use, useEffect, useRef, useState, type ComponentProps } from "react";
+import { Suspense, use, useEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
@@ -8,8 +8,11 @@ import { TelemetryPanel } from "../components/TelemetryPanel";
 import { VrModal } from "../components/VrModal";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { clock } from "../data/look";
-import { OBSTACLE_EVENT, OBSTACLE_POSITION, PROPOSAL, TWIN_TESTBED_ID, obstacleInjectedMessage } from "../data/proposal";
+import { PROPOSAL, TWIN_TESTBED_ID, obstacleAhead, obstacleEvent, obstacleInjectedMessage } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
+import { usePlanStore } from "../store/planStore";
+import { duration } from "../plan/model";
+import { currentIndex, scenariosOf } from "./scenarios";
 import { useSettledExperiment } from "../store/useSettledExperiment";
 import { useReplay } from "../telemetry/useReplay";
 // Robot camera feed: Pexels video 16035050 ("Construction workers are
@@ -22,12 +25,14 @@ import "./Twin.css";
 
 type TwinSceneProps = ComponentProps<typeof TwinSceneView>;
 
-/* Checkpoints on the scenario timeline: what each kind looks like and says */
+/* What happened during a scenario: what each kind looks like and says */
 const CHECKPOINT = {
   alarm: { icon: "warning", label: "Safety alarm" },
   obstacle: { icon: "cone", label: "Obstacle added" },
   info: { icon: "robot", label: "Robot update" },
 } as const;
+
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // Three.js is most of the bundle: it is split out and preloaded by scene 2.
 function TwinScene(props: TwinSceneProps) {
@@ -55,7 +60,9 @@ export function Twin() {
   const setTelemetry = useDemoStore((s) => s.setTelemetry);
   const testbeds = useDemoStore((s) => s.testbeds);
   const [error, setError] = useState<string | null>(null);
-  const [injected, setInjected] = useState<{ t: number; message: string }[]>([]);
+  // Obstacles added during the run: when, what the run card says, and where
+  // each landed (on the route, ahead of the robot at that moment)
+  const [injected, setInjected] = useState<{ t: number; message: string; at: { x: number; y: number; z: number } }[]>([]);
   // Pause holds the simulation clock (the run itself keeps its booking)
   const [paused, setPaused] = useState(false);
   // The live details column (what's happening, how it's going) stays
@@ -64,10 +71,9 @@ export function Twin() {
   const [details, setDetails] = useState(false);
   // "View it in VR": how to follow the run from a headset
   const [vr, setVr] = useState(false);
-  // The run bar opens onto its details on demand
-  const [headOpen, setHeadOpen] = useState(false);
-  // The end-of-test card: closed by the user until the next run
-  const [dismissed, setDismissed] = useState(false);
+  // The run bar, open at first on the scenarios the test plays one after
+  // the other; it folds to one line on demand
+  const [headOpen, setHeadOpen] = useState(true);
   // "See results" from a finished run: stop safely first, then go
   const [toResults, setToResults] = useState(false);
   const navigate = useNavigate();
@@ -97,11 +103,17 @@ export function Twin() {
   const requestedFor = useRef<string | null>(null);
   // "Run again" after a stop: a new run restarts the scenario from zero
   const [run, setRun] = useState(0);
+  // Where a run starts on the simulation's clock: 0, or a scenario's start
+  const [from, setFrom] = useState(0);
   const [restarting, setRestarting] = useState(false);
 
+  const plan = usePlanStore((s) => s.plan);
+  // A short note when one scenario hands over to the next
+  const [handover, setHandover] = useState<{ done: string; next: string } | null>(null);
+  const lastIndex = useRef(0);
   const nameOf = (id: string) => testbeds.find((t) => t.id === id)?.name ?? id;
   const running = experiment?.status === "running";
-  const replay = useReplay(telemetry?.samples ?? null, running && !paused, 100, run);
+  const replay = useReplay(telemetry?.samples ?? null, running && !paused, 100, run, from);
 
   // `running` or `stopped` arrives as a status change, read by the store; a
   // start still settling when this scene opens is followed here too.
@@ -124,14 +136,16 @@ export function Twin() {
   useEffect(() => {
     if (phase !== "event" || !experiment) return;
     let cancelled = false;
-    tracked({ method: "POST", path: `/experiments/${experiment.id}/events`, request: OBSTACLE_EVENT }, 202, () =>
-      api.injectEvent(experiment.id, OBSTACLE_EVENT),
+    const at = obstacleAhead(replay.latest[TWIN_TESTBED_ID]?.metrics?.robotPosition);
+    const event = obstacleEvent(at);
+    tracked({ method: "POST", path: `/experiments/${experiment.id}/events`, request: event }, 202, () =>
+      api.injectEvent(experiment.id, event),
     )
       .then((ack) => {
         if (cancelled) return;
         setInjected((list) => [
           ...list,
-          { t: replay.t, message: obstacleInjectedMessage(ack.eventId) },
+          { t: replay.t, message: obstacleInjectedMessage(ack.eventId), at },
         ]);
       })
       .catch((e: unknown) => {
@@ -143,7 +157,7 @@ export function Twin() {
     return () => {
       cancelled = true;
     };
-    // replay.t is read once, at injection time, on purpose.
+    // replay.t and the robot position are read once, at injection time, on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, experiment, setPhase]);
 
@@ -182,7 +196,7 @@ export function Twin() {
 
   // POST /experiments/{id}/start on the stopped experiment, then follow it
   // to `running` (as the request scene does for the first start)
-  const runAgain = () => {
+  const runAgain = (at = 0) => {
     if (!experiment || restarting) return;
     setRestarting(true);
     setError(null);
@@ -193,9 +207,9 @@ export function Twin() {
           setError("The experiment did not start again. Try once more.");
           return;
         }
-        setInjected([]);
+        setInjected((list) => list.filter((e) => e.t < at));
         setPaused(false);
-        setDismissed(false);
+        setFrom(at);
         setRun((r) => r + 1);
         setPhase("running");
       })
@@ -205,12 +219,22 @@ export function Twin() {
 
   // Back to the start of the scenario, in the simulation only: the run
   // itself goes on (after a stop, "Run test again" starts it again)
-  const restart = () => {
-    setDismissed(false);
-    setInjected([]);
+  const restart = (at = 0) => {
+    setInjected((list) => list.filter((e) => e.t < at));
     setPaused(false);
+    setFrom(at);
     setRun((r) => r + 1);
     setPhase("running");
+  };
+
+  // "Run from here" on a scenario: the simulation plays again from its
+  // start (what came before stays done). A stopped run starts again first.
+  const runFrom = (i: number) => {
+    const at = scenarios[i]?.from ?? 0;
+    // Not a handover: no "done, next" note for the jump
+    lastIndex.current = i;
+    if (experiment?.status === "stopped" || phase === "stopped") runAgain(at);
+    else restart(at);
   };
 
   // Live while the scenario plays: not paused, not at its end, not stopped
@@ -222,6 +246,21 @@ export function Twin() {
     if (feedPlaying) void v.play().catch(() => undefined);
     else v.pause();
   }, [feedPlaying]);
+
+  // The scenarios of the plan on the simulation's clock, and the one playing
+  const scenarioClock = telemetry?.samples.at(-1)?.t ?? 30;
+  const scenarios = scenariosOf(plan, scenarioClock);
+  const now = currentIndex(scenarios, replay.t);
+  useEffect(() => {
+    const before = lastIndex.current;
+    lastIndex.current = now;
+    if (now <= before) return;
+    setHandover({ done: scenarios[before].title, next: scenarios[now].title });
+    const hide = window.setTimeout(() => setHandover(null), 2800);
+    return () => window.clearTimeout(hide);
+    // Only a change of scenario shows the note
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now]);
 
   if (!experiment) {
     return (
@@ -244,9 +283,11 @@ export function Twin() {
   const progress = Math.min(1, replay.t / total);
   // The scenario has played to its end: play becomes "replay"
   const finished = running && replay.t >= total;
+  // "Run from here": while the run plays or once it is stopped, not mid-start or on the way out
+  const canRerun = !restarting && !toResults && (running || stopped);
   const alarms = replay.events.filter((e) => e.severity === "alarm").length;
   // The end card: after the scenario's end or a stop, until closed
-  const ending = (finished || stopped) && !dismissed;
+  const ending = finished || stopped;
   // Results need a stopped experiment: from a finished run, stop safely first
   const seeResults = () => {
     if (stopped) {
@@ -257,16 +298,18 @@ export function Twin() {
     setPhase("stopping");
   };
   const xrLab = nameOf(experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID) ?? TWIN_TESTBED_ID);
-  const marks = [
-    ...samples.flatMap((x) =>
-      (x.events ?? []).map((e) => ({
-        t: x.t,
-        kind: (e.severity === "alarm" ? "alarm" : "info") as keyof typeof CHECKPOINT,
-        label: e.type.replace(/-/g, " "),
-      })),
-    ),
-    ...injected.map((e) => ({ t: e.t, kind: "obstacle" as const, label: "obstacle added" })),
-  ];
+  // What happened so far, to show under the scenario it happened in
+  const happened = [
+    ...replay.events.map((e) => ({
+      t: e.t,
+      kind: (e.severity === "alarm" ? "alarm" : "info") as keyof typeof CHECKPOINT,
+      message: e.message,
+    })),
+    ...injected.map((e) => ({ t: e.t, kind: "obstacle" as const, message: e.message })),
+  ].sort((a, b) => a.t - b.t);
+  const scenario = scenarios[now];
+  const doneCount = finished ? scenarios.length : now;
+  const testName = plan?.name || experiment.name;
 
   return (
     <div className={`twin${details && !sidePos ? " twin--details" : ""}${camera ? " twin--camera" : ""}`} ref={root}>
@@ -276,9 +319,9 @@ export function Twin() {
             robotTarget={sofia?.robotPosition ?? null}
             robotSpeed={running && !paused ? (sofia?.robotSpeedMs ?? 0) : 0}
             alarm={replay.alarm !== null}
-            obstacle={injected.length > 0}
-            obstacleAt={OBSTACLE_POSITION}
+            obstacles={injected.map((e) => e.at)}
             coveredRight={details && !sidePos ? SIDE_COVER : 0}
+            frozen={!running || paused || finished}
           />
         </Suspense>
       </div>
@@ -312,18 +355,22 @@ export function Twin() {
               )}
             </span>
             <span className="run__text">
-              <span className="run__name">{experiment.name}</span>
+              <span className="run__name">{finished ? testName : scenario.title}</span>
               <span className={`run__time${finished ? " run__time--done" : paused && running ? " run__time--paused" : ""}`}>
                 {finished ? (
-                  <>Completed · {clock(total)}</>
+                  <>
+                    Completed · {scenarios.length} of {scenarios.length} scenarios
+                  </>
                 ) : stopped ? (
                   <>
-                    Stopped safely · {clock(Math.min(replay.t, total))} <span>of {clock(total)}</span>
+                    Stopped safely · scenario {now + 1} of {scenarios.length}
                   </>
                 ) : (
                   <>
-                    {paused && running && "Paused · "}
-                    {clock(Math.min(replay.t, total))} <span>of {clock(total)}</span>
+                    {paused && running ? "Paused · " : ""}Scenario {now + 1} of {scenarios.length}{" "}
+                    <span>
+                      · {clock(Math.min(replay.t, total))} of {clock(total)}
+                    </span>
                   </>
                 )}
               </span>
@@ -335,9 +382,102 @@ export function Twin() {
         {headOpen && (
           <div id="run-details" className="run__details">
             <div className="run__head">
-              <h2 className="run__title">{experiment.name}</h2>
+              <h2 className="run__title">{testName}</h2>
               <p className="run__labs">{names.join(" + ")}</p>
             </div>
+            <section className="run__scenarios" aria-label="Scenarios">
+              <div className="run__label">
+                <span>Scenarios</span>
+                <span className="run__faint">
+                  {doneCount} of {scenarios.length} done
+                </span>
+              </div>
+              <div className="segs" aria-hidden="true">
+                {scenarios.map((x) => (
+                  <span key={x.id} className="segs__seg">
+                    <span
+                      className="segs__fill"
+                      style={{ "--at": Math.max(0, Math.min(1, (replay.t - x.from) / (x.to - x.from))) } as CSSProperties}
+                    />
+                  </span>
+                ))}
+              </div>
+              <ol className="steps">
+                {scenarios.map((x, i) => {
+                  const last = i === scenarios.length - 1;
+                  const state = finished || i < now ? "done" : i > now ? "next" : stopped ? "stopped" : paused ? "paused" : "now";
+                  const at = Math.max(0, Math.min(1, (replay.t - x.from) / (x.to - x.from)));
+                  const events = happened.filter((e) => e.t >= x.from && (e.t < x.to || last));
+                  return (
+                    <li key={x.id} className={`step step--${state}`} aria-current={i === now && !finished ? "step" : undefined}>
+                      <span className="step__mark" aria-hidden="true">
+                        {state === "done" ? (
+                          <Icon name="check" size={12} />
+                        ) : state === "stopped" ? (
+                          <Icon name="stop" size={11} />
+                        ) : (
+                          i + 1
+                        )}
+                      </span>
+                      <div className="step__body">
+                        <div className="step__top">
+                          <span className="step__title">{x.title}</span>
+                          <span className="step__meta">
+                            {state === "now" || state === "paused" ? (
+                              <span className={`step__tag step__tag--${state}`}>{state === "now" ? "Running" : "Paused"}</span>
+                            ) : state === "stopped" ? (
+                              <span className="step__tag step__tag--stopped">Stopped</span>
+                            ) : (
+                              <span className="step__len">{state === "done" ? "Done" : duration(x.seconds)}</span>
+                            )}
+                          </span>
+                          {/* On hover (or focus): play the test again from here */}
+                          <button
+                            type="button"
+                            className="step__rerun"
+                            disabled={!canRerun}
+                            aria-label={`Run the test again from "${x.title}"`}
+                            onClick={() => runFrom(i)}
+                          >
+                            <Icon name="restart" size={14} /> Run from here
+                          </button>
+                        </div>
+                        {(state === "now" || state === "paused") && (
+                          <span className="step__bar" aria-hidden="true">
+                            <span style={{ "--at": at } as CSSProperties} />
+                          </span>
+                        )}
+                        {x.conditions.length > 0 && state !== "done" && (
+                          <ul className="step__conds">
+                            {x.conditions.map((c) => {
+                              const on = (state === "now" || state === "paused") && replay.t >= c.from && replay.t < c.to;
+                              const over = replay.t >= c.to;
+                              return (
+                                <li key={c.label + c.from} className={`step__cond${on ? " step__cond--on" : ""}`}>
+                                  <Icon name={c.icon} size={12} /> {c.label}
+                                  {on ? " · now" : over ? " · done" : ""}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                        {events.length > 0 && state !== "next" && (
+                          <ul className="step__events">
+                            {events.map((e) => (
+                              <li key={`${e.t}-${e.message}`} className={`step__event step__event--${e.kind}`}>
+                                <Icon name={CHECKPOINT[e.kind].icon} size={12} />
+                                <span>{e.message}</span>
+                                <time className="run__mono">{clock(e.t)}</time>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
             <dl className="run__facts">
               <div>
                 <dt>Experiment</dt>
@@ -350,53 +490,6 @@ export function Twin() {
                 </dd>
               </div>
             </dl>
-            <div className="run__scenario">
-              <div className="run__label">
-                <span>Scenario</span>
-                <span className="run__mono">
-                  {clock(Math.min(replay.t, total))} <span className="run__faint">/ {clock(total)}</span>
-                </span>
-              </div>
-            <div className="timeline" aria-label={`Scenario time ${clock(replay.t)} of ${clock(total)}`}>
-              <div className="timeline__track">
-                <span className="timeline__fill" style={{ width: `${progress * 100}%` }} />
-                <span className="timeline__head" style={{ left: `${progress * 100}%` }} />
-                {marks.map((m) => (
-                  <span
-                    key={`${m.t}-${m.kind}`}
-                    tabIndex={0}
-                    className={`checkpoint checkpoint--${m.kind}${m.t <= replay.t ? " checkpoint--passed" : ""}${
-                      m.t / total > 0.65 ? " checkpoint--end" : m.t / total < 0.35 ? " checkpoint--start" : ""
-                    } has-tip`}
-                    style={{ left: `${Math.min(100, (m.t / total) * 100)}%` }}
-                  >
-                    <Icon name={CHECKPOINT[m.kind].icon} size={12} />
-                    <span className="tooltip" role="tooltip">
-                      <strong>{m.label[0].toUpperCase() + m.label.slice(1)}</strong>
-                      <span>
-                        {CHECKPOINT[m.kind].label} · {clock(m.t)}
-                        {m.t > replay.t ? " (coming up)" : ""}
-                      </span>
-                    </span>
-                  </span>
-                ))}
-              </div>
-            </div>
-              {marks.length > 0 && (
-                <ul className="run__legend">
-                  {(["alarm", "obstacle", "info"] as const)
-                    .filter((k) => marks.some((m) => m.kind === k))
-                    .map((k) => (
-                      <li key={k}>
-                        <span className={`checkpoint checkpoint--${k} checkpoint--passed checkpoint--key`} aria-hidden="true">
-                          <Icon name={CHECKPOINT[k].icon} size={11} />
-                        </span>
-                        {CHECKPOINT[k].label}
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </div>
             <p className="run__source">
               <span className="run__source-icon">
                 <Icon name="cube" size={14} />
@@ -407,6 +500,11 @@ export function Twin() {
             </p>
           </div>
         )}
+        {handover && !headOpen && (
+          <p className="run__handover" role="status" key={handover.next}>
+            <Icon name="check" size={14} /> <span>{handover.done}</span> done · Next: <strong>{handover.next}</strong>
+          </p>
+        )}
       </header>
 
       {/* The view switch, top centre: this page shows the simulation; VR
@@ -414,7 +512,6 @@ export function Twin() {
       <div className="views glass" role="group" aria-label="View">
         <button type="button" className="views__seg views__seg--on" aria-pressed="true">
           <Icon name="cube" size={16} /> Simulation
-          {running && !paused && !finished && <span className="views__live" aria-label="live" />}
         </button>
         <button type="button" className="views__seg" aria-pressed="false" aria-haspopup="dialog" onClick={() => setVr(true)}>
           <Icon name="vr" size={16} /> View in VR
@@ -432,21 +529,20 @@ export function Twin() {
             <h3 id="done-title">{stopped ? "Test stopped safely" : "Test complete"}</h3>
             <p>
               {stopped
-                ? `Both labs confirmed the stop at ${clock(Math.min(replay.t, total))}.`
-                : `The scenario ran to the end: ${clock(total)}, ${replay.events.length} events, ${alarms} safety ${alarms === 1 ? "alarm" : "alarms"} handled.`}
+                ? `Stopped during "${scenario.title}" (scenario ${now + 1} of ${scenarios.length}) at ${clock(Math.min(replay.t, total))}. Everything recorded so far is saved.`
+                : `All ${count(scenarios.length, "scenario")} ran in ${clock(total)}. ${count(replay.events.length, "event")} recorded${
+                    alarms ? `, ${count(alarms, "safety alarm")} handled` : ""
+                  }.`}
             </p>
           </div>
           <div className="done__actions">
-            <button type="button" className="btn" onClick={stopped ? runAgain : restart} disabled={restarting || toResults}>
+            <button type="button" className="btn" onClick={() => (stopped ? runAgain() : restart())} disabled={restarting || toResults}>
               <Icon name="restart" size={17} /> {restarting ? "Starting…" : "Run again"}
             </button>
             <button type="button" className="btn btn--primary" onClick={seeResults} disabled={toResults}>
-              {toResults ? "Stopping safely…" : "See results"} <Icon name="arrowRight" size={17} />
+              {toResults ? "Saving results…" : "View results"} <Icon name="arrowRight" size={17} />
             </button>
           </div>
-          <button type="button" className="close-btn done__close" aria-label="Close and keep watching" onClick={() => setDismissed(true)}>
-            <Icon name="x" size={16} />
-          </button>
         </section>
       )}
 
@@ -529,32 +625,20 @@ export function Twin() {
       </figure>
 
       {/* The dock: the main actions only (play, add an obstacle, stop
-          safely) and live data; the rest under "More" */}
-      <div className="dock glass" role="toolbar" aria-label="Simulation controls">
-        {stopped ? (
-          <div className="dock__group">
-            <span className="dock__stopped">
-              <Icon name="check" size={16} /> Stopped safely
-            </span>
-            {/* the end card offers it too: here only once that card is closed */}
-            {!ending && (
-              <button type="button" className="btn btn--primary" onClick={runAgain} disabled={restarting}>
-                <Icon name="restart" size={17} /> {restarting ? "Starting…" : "Run test again"}
-              </button>
-            )}
-          </div>
-        ) : (
+          safely); the rest under "More" */}
+      {!ending && (
+        <div className="dock" role="toolbar" aria-label="Simulation controls">
           <div className="dock__group">
             <button
               type="button"
               className="dock__play has-tip"
-              onClick={finished ? restart : () => setPaused((p) => !p)}
+              onClick={() => setPaused((p) => !p)}
               disabled={!controlsOn}
-              aria-label={finished ? "Replay from the start" : paused ? "Resume the simulation" : "Pause the simulation"}
+              aria-label={paused ? "Resume the simulation" : "Pause the simulation"}
             >
-              <Icon name={finished ? "restart" : paused ? "play" : "pause"} size={18} />
+              <Icon name={paused ? "play" : "pause"} size={18} />
               <span className="tooltip" aria-hidden="true">
-                {finished ? "Replay" : paused ? "Resume" : "Pause"}
+                {paused ? "Resume" : "Pause"}
               </span>
             </button>
             <button type="button" className="btn" onClick={() => setPhase("event")} disabled={!controlsOn}>
@@ -565,31 +649,18 @@ export function Twin() {
               <Icon name="stop" /> Stop safely
             </button>
           </div>
-        )}
-        <span className="dock__sep" aria-hidden="true" />
-        <div className="dock__group">
-          <button
-            type="button"
-            className={`dock__tool has-tip${details ? " dock__tool--on" : ""}`}
-            aria-pressed={details}
-            aria-label="Live data"
-            onClick={() => setDetails((d) => !d)}
-          >
-            <Icon name="pulse" size={18} />
-            {!details && replay.alarm !== null && <span className="dock__alert" aria-hidden="true" />}
-            <span className="tooltip" aria-hidden="true">
-              {details ? "Hide live data" : "Show live data"}
-            </span>
-          </button>
-          <More
-            items={[
-              ...(stopped ? [] : [{ icon: "restart" as IconName, label: "Restart simulation", disabled: !controlsOn, onSelect: restart }]),
-              { icon: "camera", label: "Robot camera", checked: camera, onSelect: () => setCamera((c) => !c) },
-              { icon: full ? "exitFullscreen" : "fullscreen", label: full ? "Exit full screen" : "Full screen", onSelect: toggleFull },
-            ]}
-          />
+          <span className="dock__sep" aria-hidden="true" />
+          <div className="dock__group">
+            <More
+              items={[
+                { icon: "restart" as IconName, label: "Restart simulation", disabled: !controlsOn, onSelect: () => restart() },
+                { icon: "camera", label: "Robot camera", checked: camera, onSelect: () => setCamera((c) => !c) },
+                { icon: full ? "exitFullscreen" : "fullscreen", label: full ? "Exit full screen" : "Full screen", onSelect: toggleFull },
+              ]}
+            />
+          </div>
         </div>
-      </div>
+      )}
       <VrModal open={vr} onClose={() => setVr(false)} experimentId={experiment.id} xrLab={xrLab} />
       {error && (
         <p role="alert" className="twin__error">

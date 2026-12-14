@@ -184,8 +184,14 @@ export function Catalog() {
               {inRequest.length > 4 && <span className="go__lab go__more">+{inRequest.length - 4}</span>}
             </span>
           )}
-          <button type="button" className="btn btn--primary go__book" onClick={() => navigate("/request")}>
-            {inRequest.length === 0 ? "Describe your test" : `Continue with ${inRequest.length === 1 ? "1 lab" : `${inRequest.length} labs`}`}
+          {/* Book opens once a lab is in the request */}
+          <button
+            type="button"
+            className="btn btn--primary go__book"
+            disabled={inRequest.length === 0}
+            onClick={() => navigate("/request")}
+          >
+            {inRequest.length === 0 ? "Add a lab to continue" : `Continue with ${inRequest.length === 1 ? "1 lab" : `${inRequest.length} labs`}`}
           </button>
         </span>
       </div>

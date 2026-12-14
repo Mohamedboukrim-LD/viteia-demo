@@ -20,17 +20,39 @@ import "./TwinScene.css";
    zones and the sensors' status lights. Edges are bevelled, as on a model
    built in a 3D studio, so the light catches them. */
 
+type Point = { x: number; y: number; z: number };
+
 type Props = {
   robotTarget: { x?: number; y?: number; z?: number } | null;
   robotSpeed: number;
   alarm: boolean;
-  obstacle: boolean;
-  /** Where the injected obstacle lands, in the scenario frame (the API payload). */
-  obstacleAt: { x: number; y: number; z: number };
+  /** The obstacles added during the run, where each landed, in the scenario
+      frame (the API payload): on the route, ahead of the robot. */
+  obstacles: Point[];
   /** Pixels of the view covered on the right (the open side panels): the
       picture's centre moves left by half, so the site stays in sight. */
   coveredRight?: number;
+  /** The simulation stands still: every motion in the scene stops (the test
+      is paused, stopped or finished). The camera can still be moved. */
+  frozen?: boolean;
 };
+
+/* The scene's own clock. Every motion reads it instead of the browser's, so
+   freezing it stops the whole simulation at once and it resumes from the
+   same pose (no jump). `dt` is 0 while frozen. */
+type Sim = { t: number; dt: number };
+const SimContext = createContext<RefObject<Sim>>({ current: { t: 0, dt: 0 } });
+const useSim = () => useContext(SimContext);
+
+function SimClock({ frozen, children }: { frozen: boolean; children: ReactNode }) {
+  const sim = useRef<Sim>({ t: 0, dt: 0 });
+  // Runs before everything else in each frame
+  useFrame((_, delta) => {
+    sim.current.dt = frozen ? 0 : Math.min(delta, 0.1);
+    sim.current.t += sim.current.dt;
+  }, -1);
+  return <SimContext.Provider value={sim}>{children}</SimContext.Provider>;
+}
 
 /* Two palettes, light and dark, following the portal's theme. */
 const LIGHT = {
@@ -147,7 +169,7 @@ const smooth = (a: number, b: number, t: number) => {
 };
 
 /* A floating label over an object in the simulation */
-function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "alert" }) {
+function Tag({ position, children, tone }: { position: [number, number, number]; children: ReactNode; tone?: "alert" | "warn" }) {
   return (
     <Html position={position} center zIndexRange={[5, 0]} style={{ pointerEvents: "none" }}>
       <span className={`sim-tag${tone ? ` sim-tag--${tone}` : ""}`}>
@@ -597,9 +619,10 @@ function Person({ walking, phase = 0 }: { walking: boolean | RefObject<boolean>;
   const armL = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
+  const sim = useSim();
+  useFrame(() => {
     const on = typeof walking === "boolean" ? walking : walking.current;
-    const t = on ? clock.elapsedTime * 5 + phase : 0;
+    const t = on ? sim.current.t * 5 + phase : 0;
     const s = Math.sin(t) * 0.42;
     if (legL.current) legL.current.rotation.x = s;
     if (legR.current) legR.current.rotation.x = -s;
@@ -687,10 +710,11 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
   const disc = useRef<THREE.MeshBasicMaterial>(null);
   const near = useMemo(() => new THREE.Color(C.zoneAlert), [C.zoneAlert]);
   const calm = useMemo(() => new THREE.Color(C.zone), [C.zone]);
-  useFrame(({ clock }) => {
+  const sim = useSim();
+  useFrame(() => {
     if (!ref.current) return;
-    const z = position[2] + Math.sin(clock.elapsedTime * 0.5 + phase) * 1.5;
-    const dir = Math.cos(clock.elapsedTime * 0.5 + phase) > 0 ? 0 : Math.PI;
+    const z = position[2] + Math.sin(sim.current.t * 0.5 + phase) * 1.5;
+    const dir = Math.cos(sim.current.t * 0.5 + phase) > 0 ? 0 : Math.PI;
     ref.current.position.z = z;
     ref.current.rotation.y = dir;
     // Safety ring: amber while the robot is near this person
@@ -699,7 +723,7 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
       const isNear = d < NEAR_M;
       ring.current.color.copy(isNear ? near : calm);
       disc.current.color.copy(isNear ? near : calm);
-      ring.current.opacity = isNear ? 0.7 + Math.sin(clock.elapsedTime * 8) * 0.25 : 0.55;
+      ring.current.opacity = isNear ? 0.7 + Math.sin(sim.current.t * 8) * 0.25 : 0.55;
       disc.current.opacity = isNear ? 0.16 : 0.07;
     }
   });
@@ -726,8 +750,10 @@ function Worker({ position, phase }: { position: [number, number, number]; phase
 function Intruder({ inside }: { inside: boolean }) {
   const ref = useRef<THREE.Group>(null);
   const moving = useRef(false);
-  useFrame((_, delta) => {
+  const sim = useSim();
+  useFrame(() => {
     if (!ref.current) return;
+    const delta = sim.current.dt;
     const targetX = inside ? INTRUDER.insideX : INTRUDER.outsideX;
     const dx = targetX - ref.current.position.x;
     moving.current = Math.abs(dx) > 0.05;
@@ -745,15 +771,20 @@ function Intruder({ inside }: { inside: boolean }) {
 /* ---------------------------------------------------------------------------
    Site furniture */
 
-/* The injected obstacle: a pile of fallen rock and debris */
-function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: number; z: number } }) {
+/* The injected obstacle: a pile of fallen rock and debris, dropped onto
+   the route. It lands with a small overshoot, so it reads as an event. */
+function Obstacle({ at }: { at: Point }) {
   const C = usePalette();
   const ref = useRef<THREE.Group>(null);
+  const age = useRef(0);
   useFrame((_, delta) => {
-    if (!ref.current) return;
-    const target = visible ? 1 : 0;
-    const k = ref.current.scale.x + (target - ref.current.scale.x) * Math.min(1, delta * 4);
-    ref.current.scale.setScalar(k);
+    if (!ref.current || age.current > 1) return;
+    // real time, not the sim clock: the drop shows even while paused
+    age.current = Math.min(1.01, age.current + delta * 1.8);
+    const k = age.current;
+    const s = 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
+    ref.current.scale.setScalar(Math.max(0, s));
+    ref.current.position.y = at.y + (1 - Math.min(1, k * 1.4)) * 2.5;
   });
   const rocks = [
     [0, 0.55, 0, 0.7, 0],
@@ -763,7 +794,7 @@ function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: numbe
     [-0.4, 0.14, 0.65, 0.2, 0],
   ] as const;
   return (
-    <group ref={ref} position={[at.x, at.y, at.z]} scale={0}>
+    <group ref={ref} position={[at.x, at.y + 2.5, at.z]} scale={0}>
       {rocks.map(([x, y, z, r, tone], i) => (
         <mesh key={i} position={[x, y, z]} rotation={[i * 0.7, i * 1.3, i * 0.4]} castShadow receiveShadow>
           <dodecahedronGeometry args={[r, 0]} />
@@ -779,9 +810,10 @@ function Obstacle({ visible, at }: { visible: boolean; at: { x: number; y: numbe
 function Sensor({ position }: { position: [number, number, number] }) {
   const C = usePalette();
   const ring = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
+  const sim = useSim();
+  useFrame(() => {
     if (!ring.current) return;
-    const k = (clock.elapsedTime % 2.4) / 2.4;
+    const k = (sim.current.t % 2.4) / 2.4;
     ring.current.scale.setScalar(0.3 + k * 1.5);
     (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.45 * (1 - k) * (1 - k);
   });
@@ -884,8 +916,9 @@ function RedZone({ position, size, active }: { position: [number, number, number
   const fill = useRef<THREE.MeshBasicMaterial>(null);
   const [w, d] = size;
   const colour = active ? C.zoneAlert : C.zone;
-  useFrame(({ clock }) => {
-    if (fill.current) fill.current.opacity = active ? 0.22 + Math.sin(clock.elapsedTime * 8) * 0.1 : 0.08;
+  const sim = useSim();
+  useFrame(() => {
+    if (fill.current) fill.current.opacity = active ? 0.22 + Math.sin(sim.current.t * 8) * 0.1 : 0.08;
   });
   const hw = w / 2;
   const hd = d / 2;
@@ -927,8 +960,9 @@ function Leg({ x, z, phase, moving }: { x: number; z: number; phase: number; mov
   const C = usePalette();
   const hip = useRef<THREE.Group>(null);
   const knee = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    const t = moving ? clock.elapsedTime * 7 + phase : 0;
+  const sim = useSim();
+  useFrame(() => {
+    const t = moving ? sim.current.t * 7 + phase : 0;
     if (hip.current) hip.current.rotation.z = Math.sin(t) * 0.45;
     // The knee bends further during the swing, so the foot lifts instead of sinking into the ground.
     if (knee.current) knee.current.rotation.z = -0.9 - (moving ? Math.max(0, Math.cos(t)) * 0.6 : 0);
@@ -968,10 +1002,11 @@ function Scanner({ active }: { active: boolean }) {
   const C = usePalette();
   const sweep = useRef<THREE.Mesh>(null);
   const pulse = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }, delta) => {
-    if (sweep.current) sweep.current.rotation.z += delta * (active ? 2.4 : 0.6);
+  const sim = useSim();
+  useFrame(() => {
+    if (sweep.current) sweep.current.rotation.z += sim.current.dt * (active ? 2.4 : 0.6);
     if (pulse.current) {
-      const k = (clock.elapsedTime % 1.8) / 1.8;
+      const k = (sim.current.t % 1.8) / 1.8;
       pulse.current.scale.setScalar(0.3 + k * 2.6);
       (pulse.current.material as THREE.MeshBasicMaterial).opacity = (active ? 0.5 : 0.25) * (1 - k) * (1 - k);
     }
@@ -990,20 +1025,65 @@ function Scanner({ active }: { active: boolean }) {
   );
 }
 
-function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
+/* How the robot meets an obstacle on its route: it stops short of it for a
+   moment (it has seen it), then steers round it on one side and back onto
+   the route. In metres along the route; the hold is in seconds. */
+const AVOID = { stopAt: 2.6, hold: 1.4, reach: 2.7, side: 2.0 };
+
+/* The sideways offset that takes the robot round the obstacles: a smooth
+   bump, widest beside each one. */
+function detour(x: number, obstacles: Point[]) {
+  let z = 0;
+  for (const o of obstacles) {
+    const d = (x - o.x) / AVOID.reach;
+    if (Math.abs(d) < 1) z = Math.max(z, AVOID.side * 0.5 * (1 + Math.cos(Math.PI * d)));
+  }
+  return z;
+}
+
+function Robot({ target, speed, obstacles }: { target: THREE.Vector3; speed: number; obstacles: Point[] }) {
   const C = usePalette();
   const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
   const lidar = useRef<THREE.Group>(null);
   const moving = speed > 0;
-  useFrame(({ clock }, delta) => {
+  const sim = useSim();
+  // Per obstacle (by its x): the sim time the robot may go on after stopping
+  const held = useRef(new Map<number, number>());
+  const goal = useRef(new THREE.Vector3());
+  useFrame(() => {
     if (!ref.current) return;
-    ref.current.position.lerp(target, Math.min(1, delta * 2));
-    pos?.current.copy(ref.current.position);
+    const delta = sim.current.dt;
+    const here = ref.current.position;
+    // Stop short of an obstacle ahead, once, for a moment
+    let hold = false;
+    for (const o of obstacles) {
+      const gap = o.x - here.x;
+      if (gap > AVOID.stopAt + 1) held.current.delete(o.x); // behind again (a rerun): stop again
+      else if (gap > 0 && gap <= AVOID.stopAt) {
+        if (!held.current.has(o.x)) held.current.set(o.x, sim.current.t + AVOID.hold);
+        if (sim.current.t < held.current.get(o.x)!) hold = true;
+      }
+    }
+    if (!hold) {
+      const prevX = here.x;
+      const prevZ = here.z;
+      goal.current.copy(target);
+      here.lerp(goal.current, Math.min(1, delta * 2));
+      here.z = target.z + detour(here.x, obstacles);
+      // turn the body the way it goes, so the swerve reads
+      const dx = here.x - prevX;
+      const dz = here.z - prevZ;
+      if (Math.abs(dx) + Math.abs(dz) > 1e-4) {
+        const yaw = Math.atan2(-dz, Math.max(dx, 1e-4));
+        ref.current.rotation.y += (yaw - ref.current.rotation.y) * Math.min(1, delta * 6);
+      }
+    }
+    pos?.current.copy(here);
     if (lidar.current) lidar.current.rotation.y += delta * (moving ? 6 : 1.5);
     // a slight bob of the body while it walks
     const body = ref.current.children.find((c) => c.name === "body");
-    if (body) body.position.y = moving ? Math.sin(clock.elapsedTime * 14) * 0.012 : 0;
+    if (body) body.position.y = moving ? Math.sin(sim.current.t * 14) * 0.012 : 0;
   });
   return (
     <group ref={ref} position={[-12, 0, 0]}>
@@ -1071,7 +1151,7 @@ function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
 
 /* Drag to orbit, scroll to zoom. The view turns slowly on its own until
    the user takes the camera. */
-function Camera() {
+function Camera({ frozen }: { frozen: boolean }) {
   const [auto, setAuto] = useState(true);
   return (
     <OrbitControls
@@ -1083,7 +1163,7 @@ function Camera() {
       maxDistance={36}
       maxPolarAngle={1.36}
       enablePan={false}
-      autoRotate={auto}
+      autoRotate={auto && !frozen}
       autoRotateSpeed={0.35}
       onStart={() => setAuto(false)}
     />
@@ -1120,8 +1200,8 @@ function Studio({ intensity }: { intensity: number }) {
   );
 }
 
-export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt, coveredRight = 0 }: Props) {
-  const C = useDemoStore((s) => s.theme) === "light" ? LIGHT : DARK;
+export function TwinScene({ robotTarget, robotSpeed, alarm, obstacles, coveredRight = 0, frozen = false }: Props) {
+  const C = useDemoStore((s) => s.theme) === "dark" ? DARK : LIGHT;
   const target = new THREE.Vector3(robotTarget?.x ?? -12, robotTarget?.y ?? 0, robotTarget?.z ?? 0);
   const robotPos = useRef(new THREE.Vector3(ROUTE_START, 0, 0));
   return (
@@ -1151,61 +1231,69 @@ export function TwinScene({ robotTarget, robotSpeed, alarm, obstacle, obstacleAt
         <directionalLight position={[-16, 9, -14]} intensity={C.rim.intensity} color={C.rim.color} />
         <PaletteContext.Provider value={C}>
           <RobotPosContext.Provider value={robotPos}>
-            <Camera />
-            <Framing coveredRight={coveredRight} />
-            <Ground />
-            {/* simulation grid: 1 m cells, 5 m sections, fading into the distance */}
-            <Grid
-              position={[0, -0.006, 0]}
-              infiniteGrid
-              cellSize={1}
-              sectionSize={5}
-              cellThickness={0.5}
-              sectionThickness={0.9}
-              cellColor={C.grid}
-              sectionColor={C.gridMajor}
-              fadeDistance={50}
-              fadeStrength={1.6}
-            />
-            <Road />
-            {/* soft contact shadows: grounds every object, like ambient
-                occlusion in a studio render */}
-            <ContactShadows
-              position={[0, 0.012, 0]}
-              scale={44}
-              resolution={1024}
-              far={2.2}
-              blur={2.4}
-              opacity={C === LIGHT ? 0.45 : 0.7}
-              color={C === LIGHT ? "#1d2a44" : "#000000"}
-              frames={Infinity}
-            />
-            <Route />
-            <TunnelEntrance />
-            <Trees />
-            <Bushes />
-            <DistantHills />
-            <Tag position={[11, 7.4, -2.2]}>Tunnel portal</Tag>
-            <RedZone position={[9, 0.01, 0]} size={[5, 7]} active={alarm} />
-            <Tag position={[6.9, 0.5, 3.3]} tone={alarm ? "alert" : undefined}>
-              {alarm ? "Person in work zone" : "Work zone 1"}
-            </Tag>
-            <RedZone position={[-2, 0.01, -5]} size={[6, 3]} active={false} />
-            <Cone position={[6.4, 0, 3.6]} />
-            <Cone position={[6.4, 0, -3.6]} />
-            <Cone position={[-5.1, 0, -3.6]} />
-            <Cone position={[1.1, 0, -3.6]} />
-            <Barrier position={[-2, 0, -6.7]} />
-            <Barrier position={[-2, 0, -3.4]} />
-            {WORKERS.map((w, i) => (
-              <Worker key={`${w.x}${w.z}`} position={[w.x, 0, w.z]} phase={i * 2} />
-            ))}
-            <Intruder inside={alarm} />
-            <Obstacle visible={obstacle} at={obstacleAt} />
-            {SENSORS.map((p) => (
-              <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
-            ))}
-            <Robot target={target} speed={robotSpeed} />
+            <SimClock frozen={frozen}>
+              <Camera frozen={frozen} />
+              <Framing coveredRight={coveredRight} />
+              <Ground />
+              {/* simulation grid: 1 m cells, 5 m sections, fading into the distance */}
+              <Grid
+                position={[0, -0.006, 0]}
+                infiniteGrid
+                cellSize={1}
+                sectionSize={5}
+                cellThickness={0.5}
+                sectionThickness={0.9}
+                cellColor={C.grid}
+                sectionColor={C.gridMajor}
+                fadeDistance={50}
+                fadeStrength={1.6}
+              />
+              <Road />
+              {/* soft contact shadows: grounds every object, like ambient
+                  occlusion in a studio render */}
+              <ContactShadows
+                position={[0, 0.012, 0]}
+                scale={44}
+                resolution={1024}
+                far={2.2}
+                blur={2.4}
+                opacity={C === LIGHT ? 0.45 : 0.7}
+                color={C === LIGHT ? "#1d2a44" : "#000000"}
+                frames={Infinity}
+              />
+              <Route />
+              <TunnelEntrance />
+              <Trees />
+              <Bushes />
+              <DistantHills />
+              <Tag position={[11, 7.4, -2.2]}>Tunnel portal</Tag>
+              <RedZone position={[9, 0.01, 0]} size={[5, 7]} active={alarm} />
+              <Tag position={[6.9, 0.5, 3.3]} tone={alarm ? "alert" : undefined}>
+                {alarm ? "Person in work zone" : "Work zone 1"}
+              </Tag>
+              <RedZone position={[-2, 0.01, -5]} size={[6, 3]} active={false} />
+              <Cone position={[6.4, 0, 3.6]} />
+              <Cone position={[6.4, 0, -3.6]} />
+              <Cone position={[-5.1, 0, -3.6]} />
+              <Cone position={[1.1, 0, -3.6]} />
+              <Barrier position={[-2, 0, -6.7]} />
+              <Barrier position={[-2, 0, -3.4]} />
+              {WORKERS.map((w, i) => (
+                <Worker key={`${w.x}${w.z}`} position={[w.x, 0, w.z]} phase={i * 2} />
+              ))}
+              <Intruder inside={alarm} />
+              {obstacles.map((o, i) => (
+                // obstacles are only ever added (or cut back on a rerun), so the index is stable
+                <group key={i}>
+                  <Obstacle at={o} />
+                  <Tag position={[o.x, 1.6, o.z]} tone="warn">Obstacle</Tag>
+                </group>
+              ))}
+              {SENSORS.map((p) => (
+                <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
+              ))}
+              <Robot target={target} speed={robotSpeed} obstacles={obstacles} />
+            </SimClock>
           </RobotPosContext.Provider>
         </PaletteContext.Provider>
       </Canvas>

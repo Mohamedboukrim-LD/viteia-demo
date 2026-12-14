@@ -1,0 +1,244 @@
+/* What to do next with one thing the user brings (after its question):
+   upload, connection details and test, address and deadline. Same card,
+   hairlines and buttons as the question cards; no shadows. */
+.bpanel { display: grid; gap: 10px; width: 100%; }
+.bpanel .pchat__text strong { font-weight: 600; }
+.bpanel__problem { flex-wrap: wrap; align-items: center; margin: 0; }
+.bpanel__problem svg { margin-top: 0; }
+.bpanel__problem span { flex: 1 1 240px; }
+
+.bitem__panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  animation: pchat-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+:root[data-theme="dark"] .bitem__panel { background: var(--surface-2); border-color: var(--line-strong); }
+
+/* Upload */
+.bitem__drop {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.bitem__drop--over { border-color: var(--action); background: var(--action-soft); }
+
+.bitem__drop-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+
+:root[data-theme="dark"] .bitem__drop-icon { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+.bitem__drop-text { display: grid; gap: 2px; color: var(--ink-faint); font-size: 0.8125rem; line-height: 1.45; }
+.bitem__drop-text strong { color: var(--ink); font-size: var(--text-s); font-weight: 500; }
+
+.bitem__file {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+:root[data-theme="dark"] .bitem__file { border-color: var(--line-strong); }
+.bitem__file > svg { color: var(--ink-soft); }
+.bitem__file-text { display: grid; gap: 2px; min-width: 0; }
+.bitem__file-text strong { overflow: hidden; font-size: var(--text-s); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.bitem__file-text > span:not(.bitem__bar) { color: var(--ink-faint); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.bitem__file-actions { display: inline-flex; align-items: center; gap: 10px; }
+.bitem__file-actions > svg { color: var(--ok); }
+
+.bitem__bar { display: block; height: 4px; margin-top: 6px; overflow: hidden; border-radius: 4px; background: var(--surface-2); }
+:root[data-theme="dark"] .bitem__bar { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.bitem__bar i { display: block; height: 100%; border-radius: 4px; background: var(--action); transition: width 0.12s linear; }
+
+/* Remote */
+.bitem__seg {
+  display: inline-flex;
+  justify-self: start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+:root[data-theme="dark"] .bitem__seg { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+
+.bitem__seg button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.bitem__seg button:hover { color: var(--ink); }
+.bitem__seg button.is-on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+:root[data-theme="dark"] .bitem__seg button.is-on { background: color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: none; }
+
+.bitem__note { margin: 0; color: var(--ink-soft); font-size: 0.8125rem; line-height: 1.5; }
+.bitem__note--icon { display: flex; align-items: flex-start; gap: 8px; }
+.bitem__note--icon svg { flex: none; margin-top: 2px; color: var(--ink-faint); }
+
+.bitem__creds { display: grid; margin: 0; border: 1px solid var(--line); border-radius: 12px; }
+:root[data-theme="dark"] .bitem__creds { border-color: var(--line-strong); }
+
+.bitem__creds > div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 12px;
+}
+
+.bitem__creds > div + div { border-top: 1px solid var(--line); }
+.bitem__creds dt { color: var(--ink-faint); font-size: 0.75rem; font-weight: 500; }
+.bitem__creds dd { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; }
+.bitem__creds code { flex: 1; overflow: hidden; font-family: var(--font-mono); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.bitem__copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.bitem__copy:hover { background: var(--surface-2); color: var(--ink); }
+:root[data-theme="dark"] .bitem__copy:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+.bitem__test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+:root[data-theme="dark"] .bitem__test { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.bitem__test > span { flex: 1 1 220px; }
+.bitem__test strong { color: var(--ink); font-weight: 600; }
+.bitem__test--ok { background: var(--ok-soft); }
+:root[data-theme="dark"] .bitem__test--ok { background: var(--ok-soft); }
+.bitem__test--ok > svg { color: var(--ok); }
+.bitem__test--failed { background: var(--warn-soft); }
+:root[data-theme="dark"] .bitem__test--failed { background: var(--warn-soft); }
+.bitem__test--failed > svg { flex: none; align-self: flex-start; margin-top: 2px; color: var(--warn); }
+
+/* Ship or bring: the address, and the date it has to be there */
+.bitem__ship { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 10px; }
+
+.bitem__address,
+.bitem__deadline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.bitem__address { border: 1px solid var(--line); }
+:root[data-theme="dark"] .bitem__address { border-color: var(--line-strong); }
+.bitem__deadline { background: var(--warn-soft); }
+
+.bitem__address > svg,
+.bitem__deadline > svg { flex: none; margin-top: 2px; color: var(--ink-faint); }
+.bitem__deadline > svg { color: var(--warn); }
+
+.bitem__address > span,
+.bitem__deadline > span { display: grid; flex: 1; min-width: 0; color: var(--ink-soft); }
+
+.bitem__address > span > span:first-child { color: var(--ink); font-weight: 500; }
+.bitem__address .bitem__copy { margin: -4px -4px 0 0; }
+.bitem__deadline strong { color: var(--ink); font-weight: 600; }
+
+/* Small actions */
+.bitem__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--action);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bitem__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.bitem__btn { min-height: 32px; padding: 0 12px; gap: 6px; font-size: 0.8125rem; }
+
+.bitem__fix {
+  padding: 4px 11px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: var(--radius-pill);
+  background: var(--warn-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bitem__fix:hover { border-color: var(--warn); }
+
+.bitem__spin {
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tplan-spin 0.8s linear infinite;
+}
+
+@keyframes tplan-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 720px) {
+  .bitem__ship { grid-template-columns: 1fr; }
+  .bitem__drop { grid-template-columns: 36px minmax(0, 1fr); }
+  .bitem__drop .bitem__btn { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bitem__spin { animation: none; }
+}

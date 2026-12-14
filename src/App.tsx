@@ -16,12 +16,27 @@ import { useDemoStore } from "./store/demoStore";
 export default function App() {
   const { pathname } = useLocation();
   const theme = useDemoStore((s) => s.theme);
+  const contrast = useDemoStore((s) => s.contrast);
   const director = useDirector();
   const signIn = pathname === "/signin" || pathname === "/";
 
+  // The look changes in one step: transitions are held for two frames, so
+  // the elements that fade their colours do not lag behind the others
+  // (index.css, .look-changing).
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    const root = document.documentElement;
+    root.classList.add("look-changing");
+    root.dataset.theme = theme;
+    if (contrast === "standard") delete root.dataset.contrast;
+    else root.dataset.contrast = contrast;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => root.classList.remove("look-changing"));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      root.classList.remove("look-changing");
+    };
+  }, [theme, contrast]);
 
   const routes = (
     <Routes>

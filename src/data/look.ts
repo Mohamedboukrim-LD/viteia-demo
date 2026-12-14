@@ -51,7 +51,7 @@ export const DOMAIN_LABEL: Record<Domain, string> = {
 /* One icon per capability (Phosphor), for the new-project tiles and the sidebar */
 export const DOMAIN_ICON: Record<Domain, IconName> = {
   digital_twin: "cubeFocus",
-  xr: "headset",
+  xr: "vr",
   robotics: "robot",
   "5g": "antenna",
   hpc: "chip",

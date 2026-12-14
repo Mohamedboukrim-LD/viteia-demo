@@ -1,40 +1,45 @@
-/* Book: the conversation on the left, the test plan and
-   "Behind the portal" on the right */
+/* Book ("Tell us about your test"). First the ways to start (PlanStart),
+   then one column like a chat with Claude: a breadcrumb, the conversation
+   with the plan as a card in it, the booking bar and the message box at
+   the bottom. Centred at a reading width, like a chat with Claude. */
 .request {
   height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 470px;
-  gap: 32px;
-  padding: 32px 32px 28px 40px;
+  box-sizing: border-box;
 }
 
-.request__chat {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  gap: 22px;
-  min-height: 0;
+/* The whole page scrolls, so the scrollbar is on the screen's edge (as in
+   Claude); the breadcrumb stays on top and the message box at the bottom */
+.request--chat {
+  overflow-y: auto;
+  padding: 0 40px;
+  scrollbar-width: thin;
 }
+.rchat > .sr-only { position: absolute; }
 
-.request__head { display: grid; gap: 14px; }
-.request__head .title-xl { font-size: 2.5rem; }
-
-.request__side {
+.rchat {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 0;
+  max-width: 760px;
+  min-height: 100%;
+  margin: 0 auto;
 }
 
-.request__side > .plan { flex: none; }
-
-.request__waiting {
-  margin: 0;
-  padding: 24px;
-  color: var(--ink-soft);
+.rchat > .crumbs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 34px 0 18px;
+  background: linear-gradient(var(--paper) 78%, transparent);
 }
+
+/* The booking: one centred column, the breadcrumb on the card's edge */
+.rchat--booking { max-width: 680px; }
+
+/* After "Continue to booking": the booking request, in the same column */
+.rchat__booking { padding-bottom: 40px; }
 
 .request__error {
-  margin: var(--space-2) 0 0;
+  margin: 0;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--signal);
   border-radius: var(--radius);

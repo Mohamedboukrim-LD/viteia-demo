@@ -14,8 +14,8 @@ import "./SignIn.css";
    Layout: the lab video on the left, the login box on the right; the
    identity options only (no email and password, no sign-up). */
 
-const PROVIDERS: { label: string; detail: string; icon: IconName | "eu" }[] = [
-  { label: "Continue with EU Login", detail: "European Commission identity", icon: "eu" },
+const PROVIDERS: { label: string; detail?: string; icon: IconName | "eu" }[] = [
+  { label: "Continue with EU Login", icon: "eu" },
   { label: "Continue with national eID", detail: "eIDAS, such as SPID or Cartão de Cidadão", icon: "idCard" },
   { label: "Continue with your organisation", detail: "Single sign-on for universities and partners", icon: "buildings" },
 ];
@@ -41,8 +41,8 @@ export function SignIn() {
           <video ref={video} src="/video/lab-robot.mp4" poster="/video/lab-robot-poster.jpg" autoPlay muted loop playsInline preload="auto" />
         </div>
         <span className="signin__brand">
-          <BrandMark size={34} />
-          Viteia
+          <BrandMark size={38} word />
+          <span className="sr-only">Viteia</span>
         </span>
         {/* EU acknowledgement: emblem on the left of the text, as the EU
             visibility guidelines ask */}
@@ -68,7 +68,6 @@ export function SignIn() {
 
         <section className="signin__card" aria-labelledby="signin-title">
           <h1 id="signin-title" className="signin__title">Log in to Viteia</h1>
-          <p className="signin__lead">Use your European digital identity. No new password needed.</p>
           <div className="signin__providers">
             {PROVIDERS.map((p) => (
               <button
@@ -78,10 +77,10 @@ export function SignIn() {
                 onClick={() => enterAfterSignIn(navigate)}
                 disabled={pending}
               >
-                <span className="provider__icon">{p.icon === "eu" ? <EuFlag width={30} /> : <Icon name={p.icon} />}</span>
+                <span className="provider__icon">{p.icon === "eu" ? <EuFlag width={22} /> : <Icon name={p.icon} />}</span>
                 <span className="provider__text">
                   <strong>{p.label}</strong>
-                  <small>{p.detail}</small>
+                  {p.detail && <small>{p.detail}</small>}
                 </span>
                 <Icon name="caretRight" />
               </button>

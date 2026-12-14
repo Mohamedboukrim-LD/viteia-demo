@@ -1,21 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { api, errorMessage, type Testbed } from "../api/client";
 import { tracked } from "../api/log";
 import { failureMessage } from "../api/settle";
-import { AssistantChat } from "../components/AssistantChat";
-import { RequestLabs } from "../components/RequestLabs";
+import { PlanChat } from "../components/plan/PlanChat";
+import { BringChecklist, BringLines } from "../components/plan/BringReady";
+import { allReady } from "../plan/bring";
+import { Crumbs, type Crumb } from "../components/plan/Crumbs";
+import { PlanStart } from "../components/plan/PlanStart";
 import { TestPlan } from "../components/TestPlan";
 import { twinSceneModule } from "../components/lazy";
-import { EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL, USER_REQUEST, assistantFor } from "../data/proposal";
+import { EXPERIMENT_REQUEST, PROPOSAL, SITE_MODEL } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
+import { duration, totalSeconds } from "../plan/model";
+import { usePlanStore } from "../store/planStore";
 import "./Request.css";
 
 export function Request() {
   const phase = useDemoStore((s) => s.requestPhase);
   const setPhase = useDemoStore((s) => s.setRequestPhase);
-  const setRequestText = useDemoStore((s) => s.setRequestText);
-  const requestText = useDemoStore((s) => s.requestText);
   const proposal = useDemoStore((s) => s.proposal);
   const setProposal = useDemoStore((s) => s.setProposal);
   const booking = useDemoStore((s) => s.booking);
@@ -29,16 +32,17 @@ export function Request() {
   const catalogueLoaded = testbeds.length > 0;
   const loadTestbeds = useDemoStore((s) => s.loadTestbeds);
   const requestLabIds = useDemoStore((s) => s.requestLabIds);
-  const toggleRequestLab = useDemoStore((s) => s.toggleRequestLab);
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  // Book follows Discover: opened with no lab in the request (a typed URL),
+  // it sends the user back to pick one. Checked once, on arrival.
+  const [noLabs] = useState(() => useDemoStore.getState().requestPhase === "idle" && useDemoStore.getState().requestLabIds.length === 0);
 
   // The labs picked in Discover: shown here, and the assistant starts from them
   const picks = useMemo(
     () => requestLabIds.map((id) => testbeds.find((t) => t.id === id)).filter((t): t is Testbed => t !== undefined),
     [requestLabIds, testbeds],
   );
-  const answer = useMemo(() => assistantFor(picks, testbeds), [picks, testbeds]);
 
   // Scene opened directly (not from scene 1): load the catalogue for names.
   // Logged like every call, so the API panel shows it before the booking.
@@ -154,76 +158,211 @@ export function Request() {
     };
   }, [phase, booking, asset, settleExperiment, setExperiment, setPhase]);
 
-  const onTyped = useCallback(() => {
-    setRequestText(USER_REQUEST);
-    setPhase("sent");
-  }, [setRequestText, setPhase]);
-
-  const onSubmit = useCallback(
-    (text: string) => {
-      setRequestText(text);
-      setPhase("sent");
-      window.setTimeout(() => {
-        useDemoStore.getState().setRequestPhase("proposed");
-      }, 700);
-    },
-    [setRequestText, setPhase],
-  );
-
+  // "Confirm booking" runs on by itself: book, upload the site model, start
+  // the experiment, then open the test. A failure stops it on this scene,
+  // with the error and the step's own button to try again.
+  // Not all of it at the labs yet: it books, then stops on the checklist
+  const [runOn, setRunOn] = useState(false);
   const onBook = useCallback(() => {
     setError(null);
+    setRunOn(allReady(usePlanStore.getState().plan?.bring ?? [], picks, (proposal?.window.start ?? PROPOSAL.window.start).slice(0, 10)));
     setPhase("booking");
-  }, [setPhase]);
+  }, [setPhase, picks, proposal]);
+
+  // What the user brings must be at the labs first: until then the booking
+  // stops on its checklist for test day, and "Start testing" waits
+  const plan = usePlanStore((s) => s.plan);
+  const testDay = (proposal?.window.start ?? PROPOSAL.window.start).slice(0, 10);
+  const ready = allReady(plan?.bring ?? [], picks, testDay);
+
+  useEffect(() => {
+    if (!runOn || error) return;
+    if (phase === "booked" && !experiment && ready) setPhase("uploading");
+    if (phase === "started") navigate("/twin");
+  }, [runOn, error, phase, experiment, ready, setPhase, navigate]);
 
   const onStart = useCallback(() => {
     setError(null);
+    setRunOn(true);
     setPhase("uploading");
   }, [setPhase]);
 
-  const assistantVisible = !["idle", "typing", "sent"].includes(phase);
+  const backToPlan = useCallback(() => {
+    setProposal(null);
+    setPhase("idle");
+  }, [setProposal, setPhase]);
+
+  // The plan's lab setup follows the labs in the request
+  const syncLabs = usePlanStore((s) => s.syncLabs);
+  useEffect(() => {
+    syncLabs(picks);
+  }, [picks, syncLabs]);
+
+  // Planning until "Continue to booking"; then the booking request, made from the plan
+  const planning = phase === "idle" || !proposal;
+  // First step, over the whole width: the labs, and how to describe the test
+  const entered = usePlanStore((s) => s.entered);
+  const leave = usePlanStore((s) => s.leave);
+  const enter = usePlanStore((s) => s.enter);
+  const setPicking = usePlanStore((s) => s.setPicking);
+  const openExample = usePlanStore((s) => s.openExample);
+  const setExample = usePlanStore((s) => s.setExample);
+  // Taken from an example as it is: the way back is that example, open to read
+  const example = usePlanStore((s) => s.example);
+  // Once booked, the breadcrumb opens the plan and the first step to look
+  // at; the booking stays. Before, it goes back to change them.
+  const [peek, setPeek] = useState<"booking" | "plan" | "start">("booking");
+  const editable = !booking && phase === "proposed";
+  const toStart = editable
+    ? () => {
+        backToPlan();
+        leave();
+      }
+    : booking
+      ? () => {
+          setPicking(false);
+          setPeek("start");
+        }
+      : undefined;
+  const toExamples = editable
+    ? () => {
+        backToPlan();
+        openExample(null);
+      }
+    : booking
+      ? () => {
+          openExample(null);
+          setPeek("start");
+        }
+      : undefined;
+  const toExample = editable
+    ? () => {
+        backToPlan();
+        openExample(example);
+      }
+    : booking
+      ? () => {
+          openExample(example);
+          setPeek("start");
+        }
+      : undefined;
+  // Into the conversation: the plan may change, it is no longer the example as it is
+  const toPlan = editable
+    ? () => {
+        backToPlan();
+        setExample(null);
+        enter();
+      }
+    : booking
+      ? () => setPeek("plan")
+      : undefined;
+  const toBooking = () => setPeek("booking");
+
+  if (noLabs) return <Navigate to="/catalog" replace />;
+
+  if (planning && !entered) {
+    return (
+      <div className="request request--start">
+        <PlanStart onOpenLabs={() => navigate("/catalog")} />
+      </div>
+    );
+  }
+
+  const peeking = !planning && booking ? peek : "booking";
+  if (peeking === "start") {
+    return (
+      <div className="request request--start">
+        <PlanStart onOpenLabs={() => navigate("/catalog")} booked={{ onPlan: () => setPeek("plan"), onBooking: toBooking }} />
+      </div>
+    );
+  }
+
+  // The conversation (the plan is a card in it), or the booking made from the plan
+  const planName = plan?.name || "Your test plan";
+  const crumbs: Crumb[] = planning
+    ? [{ label: "Tell us about your test", icon: "calendarCheck", onClick: leave }, { label: planName }]
+    : peeking === "plan"
+      ? [
+          { label: "Tell us about your test", icon: "calendarCheck", onClick: toStart },
+          { label: planName },
+        ]
+      : example
+        ? [
+            { label: "Tell us about your test", icon: "calendarCheck", onClick: toStart },
+            { label: "Start from an example", onClick: toExamples },
+            { label: planName, onClick: toExample },
+            { label: "Booking" },
+          ]
+        : [
+            { label: "Tell us about your test", icon: "calendarCheck", onClick: toStart },
+            { label: planName, onClick: plan ? toPlan : undefined },
+            { label: "Booking" },
+          ];
 
   return (
-    <div className="request">
-      <section className="request__chat" aria-label="Assistant">
-        <header className="request__head">
-          <h1 className="title-xl">Tell us about your test</h1>
-          {picks.length > 0 && (
-            <RequestLabs
-              labs={picks}
-              editable={phase === "idle"}
-              answered={proposal !== null}
-              onRemove={toggleRequestLab}
-              onAdd={() => navigate("/catalog")}
-            />
-          )}
-        </header>
-        <AssistantChat
-          userText={requestText || USER_REQUEST}
-          assistantLead={answer.lead}
-          assistantReply={assistantVisible ? answer.reply : null}
-          asset={asset}
-          onTyped={onTyped}
-          onSubmit={onSubmit}
-        />
-        {error && <p role="alert" className="request__error">{error}</p>}
-      </section>
-      <aside className="request__side">
-        {proposal ? (
-          <TestPlan
-            proposal={proposal}
-            testbeds={testbeds}
-            booking={booking}
-            experiment={experiment}
-            bookingPending={phase === "booking"}
-            startPending={phase === "uploading" || phase === "starting"}
-            uploading={phase === "uploading"}
-            onBook={onBook}
-            onStart={onStart}
-          />
+    <div className="request request--chat">
+      <div className={`rchat${!planning && peeking === "booking" ? " rchat--booking" : ""}`}>
+        <h1 className="sr-only">Tell us about your test</h1>
+        <Crumbs items={crumbs} />
+        {planning ? (
+          <PlanChat locked={false} />
+        ) : peeking === "plan" ? (
+          <PlanChat locked onBack={toBooking} />
         ) : (
-          <p className="request__waiting card">Your test plan will appear here once the assistant has an answer.</p>
+          <div className="rchat__booking">
+            <TestPlan
+              proposal={proposal}
+              testbeds={testbeds}
+              booking={booking}
+              experiment={experiment}
+              bookingPending={phase === "booking"}
+              startPending={phase === "uploading" || phase === "starting"}
+              uploading={phase === "uploading"}
+              onBook={onBook}
+              onStart={onStart}
+              onOpenTest={phase === "started" ? () => navigate("/twin") : undefined}
+              progress={
+                runOn && !error
+                  ? phase === "booking"
+                    ? "Booking…"
+                    : phase === "booked" || phase === "uploading"
+                      ? "Handing your files to the labs…"
+                      : phase === "starting"
+                        ? "Starting the test…"
+                        : phase === "started"
+                          ? "Opening the test…"
+                          : undefined
+                  : undefined
+              }
+              onAdjust={plan && !booking ? toPlan : undefined}
+              canStart={ready}
+              bring={
+                plan && plan.bring.length
+                  ? booking
+                    ? { label: "Before test day", content: <BringChecklist items={plan.bring} labs={picks} testDay={testDay} /> }
+                    : { label: "Bringing", content: <BringLines items={plan.bring} labs={picks} /> }
+                  : undefined
+              }
+              summary={
+                plan
+                  ? {
+                      name: plan.name || "Your test plan",
+                      goal: plan.goal,
+                      detail: [
+                        `${plan.steps.length} ${plan.steps.length === 1 ? "step" : "steps"} · ${duration(totalSeconds(plan))}`,
+                        plan.conditions.length ? `${plan.conditions.length} conditions` : "",
+                        `${plan.criteria.length} success ${plan.criteria.length === 1 ? "criterion" : "criteria"}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · "),
+                    }
+                  : undefined
+              }
+            />
+          </div>
         )}
-      </aside>
+        {error && <p role="alert" className="request__error">{error}</p>}
+      </div>
     </div>
   );
 }
