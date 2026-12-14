@@ -4,7 +4,9 @@ import type { TelemetryEvent, TelemetrySample } from "../api/client";
 /* Replays a telemetry batch in real time: `t` seconds after the replay
    starts, the sample with that `t` is "received". While `running` is false the
    clock stops, so a stopped experiment freezes on its last sample. A new
-   `run` number starts the clock again from zero (the twin's "Run again"). */
+   `run` number starts the clock again from zero (the twin's "Run again").
+   New samples in the middle of a run (the reaction to an injected event)
+   keep the clock where it is. */
 
 export type ReplayEvent = TelemetryEvent & { t: number; testbedId: string };
 
@@ -13,38 +15,58 @@ export type ReplayState = {
   latest: Record<string, TelemetrySample | undefined>;
   events: ReplayEvent[];
   alarm: ReplayEvent | null;
+  /* The robot-stopped event that still holds the robot: the robot has not
+     moved since. Null while it moves. */
+  safetyStop: ReplayEvent | null;
   finished: boolean;
 };
+
+/* Elapsed seconds that survive pauses: `stop` keeps what has run so far,
+   `start` goes on from there, `reset` goes back to zero. */
+export function stopwatch(now: () => number) {
+  let startedAt: number | null = null;
+  let before = 0;
+  return {
+    start() {
+      startedAt ??= now();
+    },
+    stop() {
+      if (startedAt === null) return;
+      before += (now() - startedAt) / 1000;
+      startedAt = null;
+    },
+    reset() {
+      startedAt = null;
+      before = 0;
+    },
+    elapsed() {
+      return before + (startedAt === null ? 0 : (now() - startedAt) / 1000);
+    },
+  };
+}
 
 export function useReplay(samples: TelemetrySample[] | null, running: boolean, tickMs = 100, run = 0): ReplayState {
   // The time belongs to a run: a new run reads 0 until its clock ticks
   const [clock, setClock] = useState({ run, t: 0 });
   const t = clock.run === run ? clock.t : 0;
-  const startedAt = useRef<number | null>(null);
-  const elapsedBeforePause = useRef(0);
+  const [watch] = useState(() => stopwatch(() => performance.now()));
   const clockRun = useRef(run);
 
   useEffect(() => {
     if (!samples) return;
     if (clockRun.current !== run) {
       clockRun.current = run;
-      elapsedBeforePause.current = 0;
-      startedAt.current = null;
+      watch.reset();
     }
-    if (!running) {
-      if (startedAt.current !== null) {
-        elapsedBeforePause.current += (performance.now() - startedAt.current) / 1000;
-        startedAt.current = null;
-      }
-      return;
-    }
-    startedAt.current = performance.now();
-    const id = window.setInterval(() => {
-      if (startedAt.current === null) return;
-      setClock({ run, t: elapsedBeforePause.current + (performance.now() - startedAt.current) / 1000 });
-    }, tickMs);
-    return () => window.clearInterval(id);
-  }, [samples, running, tickMs, run]);
+    if (!running) return;
+    watch.start();
+    const id = window.setInterval(() => setClock({ run, t: watch.elapsed() }), tickMs);
+    // Paused, new samples or a new run: what has run so far is kept
+    return () => {
+      window.clearInterval(id);
+      watch.stop();
+    };
+  }, [samples, running, tickMs, run, watch]);
 
   return useMemo(() => aggregate(samples, t), [samples, t]);
 }
@@ -54,9 +76,16 @@ export function aggregate(samples: TelemetrySample[] | null, t: number): ReplayS
   const received = (samples ?? []).filter((s) => s.t <= t);
   const latest: ReplayState["latest"] = {};
   const events: ReplayEvent[] = [];
+  let safetyStop: ReplayEvent | null = null;
   for (const s of received) {
     latest[s.testbedId] = s;
-    for (const e of s.events ?? []) events.push({ ...e, t: s.t, testbedId: s.testbedId });
+    // A sample where the robot moves ends the stop before it
+    if ((s.metrics.robotSpeedMs ?? 0) > 0) safetyStop = null;
+    for (const e of s.events ?? []) {
+      const event = { ...e, t: s.t, testbedId: s.testbedId };
+      events.push(event);
+      if (e.type === "robot-stopped") safetyStop = event;
+    }
   }
   // An alarm stays active until a "-cleared" event follows it.
   let alarm: ReplayEvent | null = null;
@@ -65,5 +94,5 @@ export function aggregate(samples: TelemetrySample[] | null, t: number): ReplayS
     if (e.type.endsWith("-cleared")) alarm = null;
   }
   const last = samples?.length ? samples[samples.length - 1].t : 0;
-  return { t, latest, events, alarm, finished: samples !== null && t >= last };
+  return { t, latest, events, alarm, safetyStop, finished: samples !== null && t >= last };
 }

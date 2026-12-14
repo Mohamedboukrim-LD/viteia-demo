@@ -56,8 +56,13 @@ async function authHeaders(): Promise<Record<string, string>> {
   return { Accept: "application/json", Authorization: `Bearer ${await auth.token()}` };
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+/* `example` names the recorded run the mock should answer with: Prism picks
+   that example of the response (`Prefer: example=`). A real API ignores a
+   preference it does not know (RFC 7240) and answers with the actual run. */
+async function get<T>(path: string, example?: string): Promise<T> {
+  const headers = await authHeaders();
+  if (example) headers.Prefer = `example=${example}`;
+  const res = await fetch(`${BASE}${path}`, { headers });
   if (!res.ok) throw await readError(res, "GET", path);
   return (await res.json()) as T;
 }
@@ -141,9 +146,9 @@ export const api = {
   stopExperiment: (id: string) => post<Experiment>(`/experiments/${id}/stop`),
 
   // Batch form. The stream form (text/event-stream) is not used by the demo.
-  getTelemetry: (id: string, since = 0) =>
-    get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`),
-  getResults: (id: string) => get<ExperimentResults>(`/experiments/${id}/results`),
+  getTelemetry: (id: string, since = 0, example?: string) =>
+    get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`, example),
+  getResults: (id: string, example?: string) => get<ExperimentResults>(`/experiments/${id}/results`, example),
   downloadTelemetryCsv: (id: string) => getBlob(`/experiments/${id}/telemetry`, "text/csv"),
   downloadReport: (id: string) => getBlob(`/experiments/${id}/results/report`, "application/pdf"),
 

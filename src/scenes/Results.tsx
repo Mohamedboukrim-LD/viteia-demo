@@ -8,7 +8,7 @@ import { Icon, type IconName } from "../components/icons";
 import { apiDocsModule } from "../components/lazy";
 import { Chapter } from "../components/Shell";
 import { PHOTOS, clock } from "../data/look";
-import { PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
+import { OBSTACLE_RUN_EXAMPLE, PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
 import "./Results.css";
@@ -56,6 +56,15 @@ function Kpi({ icon, label, value, unit, target, met }: {
   );
 }
 
+/* How the robot kept people and itself safe, from the stops in the results */
+function safetySentence(afterAlarm: boolean, beforeObstacle: boolean) {
+  if (afterAlarm && beforeObstacle)
+    return "The robot stopped safely when a worker came too close, and before the obstacle you added.";
+  if (afterAlarm) return "When a worker came too close, the robot stopped safely.";
+  if (beforeObstacle) return "The robot stopped safely before the obstacle you added.";
+  return null;
+}
+
 function day(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
@@ -65,6 +74,7 @@ export function Results() {
   const testbeds = useDemoStore((s) => s.testbeds);
   const showDocs = useDemoStore((s) => s.showDocs);
   const telemetry = useDemoStore((s) => s.telemetry);
+  const obstacleEventId = useDemoStore((s) => s.obstacleEventId);
   const [results, setResults] = useState<ExperimentResults | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestedFor = useRef<string | null>(null);
@@ -75,7 +85,8 @@ export function Results() {
   useSettledExperiment(setError);
 
   // GET /experiments/{id}/results on entering the scene, once the experiment
-  // is `stopped` or `completed`: before that the API answers 409.
+  // is `stopped` or `completed`: before that the API answers 409. The results
+  // are those of the run as it went: with the obstacle if one was added.
   const ready = experiment?.status === "stopped" || experiment?.status === "completed";
   useEffect(() => {
     // The ref makes this run once even under StrictMode's double effect, so
@@ -83,11 +94,11 @@ export function Results() {
     if (!experiment || !ready || results || requestedFor.current === experiment.id) return;
     requestedFor.current = experiment.id;
     tracked({ method: "GET", path: `/experiments/${experiment.id}/results` }, 200, () =>
-      api.getResults(experiment.id),
+      api.getResults(experiment.id, obstacleEventId ? OBSTACLE_RUN_EXAMPLE : undefined),
     )
       .then((r) => setResults(r))
       .catch((e: unknown) => setError(errorMessage(e)));
-  }, [experiment, ready, results]);
+  }, [experiment, ready, results, obstacleEventId]);
 
   // Preload the documentation, so its step shows it without a loading state.
   // A failure here is ignored: the step asks again and shows its fallback.
@@ -119,9 +130,19 @@ export function Results() {
   const targets = [latencyMet, fpsMet].filter((v) => v !== undefined);
   const metCount = targets.filter(Boolean).length;
 
-  const alarms = results?.events.filter((e) => e.severity === "alarm") ?? [];
-  const stopped = results?.events.find((e) => e.type === "robot-stopped");
+  const events = results?.events ?? [];
+  const alarms = events.filter((e) => e.severity === "alarm");
+  const stops = events.filter((e) => e.type === "robot-stopped");
   const firstAlarm = alarms[0];
+  // The stop after the obstacle the user added, and the one after the first
+  // alarm (a person too close)
+  const obstacle = events.find((e) => e.type === "obstacle-detected");
+  const obstacleStop = obstacle && stops.find((e) => e.t >= obstacle.t);
+  const alarmStop = firstAlarm && stops.find((e) => e.t >= firstAlarm.t && e !== obstacleStop);
+  const stopsText =
+    stops.length === 0
+      ? ""
+      : ` · robot stopped safely${stops.length === 1 ? "" : stops.length === 2 ? " twice" : ` ${stops.length} times`}`;
   const xr = experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID);
 
   return (
@@ -164,7 +185,7 @@ export function Results() {
                 {results.qosMet
                   ? "Both labs held the guarantees of your booking."
                   : "The figures below show which one to improve."}{" "}
-                {stopped && "When a worker came too close, the robot stopped safely."}
+                {safetySentence(Boolean(alarmStop), Boolean(obstacleStop))}
               </p>
             </section>
 
@@ -228,7 +249,7 @@ export function Results() {
               label="Safety events"
               value={m.eventsDetected}
               unit="detected"
-              target={`${alarms.length} ${alarms.length === 1 ? "alarm" : "alarms"}${stopped ? " · robot stopped safely" : ""}`}
+              target={`${alarms.length} ${alarms.length === 1 ? "alarm" : "alarms"}${stopsText}`}
             />
           </div>
 
@@ -261,7 +282,13 @@ export function Results() {
               {firstAlarm && (
                 <p className="chart__note">
                   <Icon name="warning" size={16} /> At {clock(firstAlarm.t)}: {firstAlarm.message}.
-                  {stopped && <> {stopped.message}.</>}
+                  {alarmStop && <> {alarmStop.message}.</>}
+                </p>
+              )}
+              {obstacle && (
+                <p className="chart__note">
+                  <Icon name="cone" size={16} /> At {clock(obstacle.t)}: {obstacle.message}.
+                  {obstacleStop && <> {obstacleStop.message}.</>}
                 </p>
               )}
             </section>

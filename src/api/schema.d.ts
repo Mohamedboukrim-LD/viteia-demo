@@ -307,7 +307,10 @@ export interface paths {
          *     holds the types of the events detected, separated by `;`. A cell is
          *     empty when the testbed does not report that metric. The portal uses
          *     the stream while the experiment runs, the batch to replay it and the
-         *     CSV for download. The mock serves the batch and the CSV.
+         *     CSV for download. After an injected event, the portal reads on with
+         *     `since`: the samples then carry what the testbed did about it. The
+         *     mock serves the batch and the CSV; `Prefer: example=highwayTwinObstacle`
+         *     gives the samples recorded after an obstacle.
          */
         get: operations["getTelemetry"];
         put?: never;
@@ -329,7 +332,9 @@ export interface paths {
          * Read the results of an experiment
          * @description Available once the experiment is `stopped` or `completed`. Aggregates
          *     the telemetry per testbed and overall, lists the events detected and
-         *     says whether the QoS requested in the booking was met.
+         *     says whether the QoS requested in the booking was met. In the mock,
+         *     `Prefer: example=highwayTwinObstacle` gives the results of the run
+         *     with an obstacle.
          */
         get: operations["getResults"];
         put?: never;

@@ -53,7 +53,9 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
     })),
     ...injected.map((e, i) => ({ t: e.t, message: e.message, tone: "warn" as Tone, key: `i-${i}` })),
   ]
-    .sort((a, b) => b.t - a.t)
+    // Newest first; events of one sample in reverse, so its last one is on top
+    .map((e, order) => ({ ...e, order }))
+    .sort((a, b) => b.t - a.t || b.order - a.order)
     // The three latest, as in the design; the full list is in the results.
     .slice(0, 3);
 
@@ -71,8 +73,14 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
   const fpsOk = fps === undefined || minFrameRate == null || fps >= minFrameRate;
 
   const speed = running ? robot?.robotSpeedMs : robot ? 0 : undefined;
+  // A safety stop holds the robot with an alarm (a person in a zone) or
+  // without one (an obstacle on its route), until it moves again
   const speedStatus: [string, Tone] =
-    speed && speed > 0 ? ["Normal", "ok"] : replay.alarm ? ["Stopped for safety", "warn"] : ["Stopped", "quiet"];
+    speed && speed > 0
+      ? ["Normal", "ok"]
+      : replay.alarm || replay.safetyStop
+        ? ["Stopped for safety", "warn"]
+        : ["Stopped", "quiet"];
 
   const alarmZone = replay.alarm?.zoneId;
 

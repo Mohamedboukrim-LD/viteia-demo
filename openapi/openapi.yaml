@@ -766,7 +766,10 @@ paths:
         holds the types of the events detected, separated by `;`. A cell is
         empty when the testbed does not report that metric. The portal uses
         the stream while the experiment runs, the batch to replay it and the
-        CSV for download. The mock serves the batch and the CSV.
+        CSV for download. After an injected event, the portal reads on with
+        `since`: the samples then carry what the testbed did about it. The
+        mock serves the batch and the CSV; `Prefer: example=highwayTwinObstacle`
+        gives the samples recorded after an obstacle.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
         - name: since
@@ -790,6 +793,8 @@ paths:
               examples:
                 highwayTwin:
                   $ref: '#/components/examples/TelemetryHighwayTwin'
+                highwayTwinObstacle:
+                  $ref: '#/components/examples/TelemetryHighwayTwinObstacle'
             text/event-stream:
               schema:
                 type: string
@@ -817,7 +822,9 @@ paths:
       description: |
         Available once the experiment is `stopped` or `completed`. Aggregates
         the telemetry per testbed and overall, lists the events detected and
-        says whether the QoS requested in the booking was met.
+        says whether the QoS requested in the booking was met. In the mock,
+        `Prefer: example=highwayTwinObstacle` gives the results of the run
+        with an obstacle.
       parameters:
         - $ref: '#/components/parameters/ExperimentId'
       responses:
@@ -830,6 +837,8 @@ paths:
               examples:
                 highwayTwin:
                   $ref: '#/components/examples/ResultsHighwayTwin'
+                highwayTwinObstacle:
+                  $ref: '#/components/examples/ResultsHighwayTwinObstacle'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -3749,7 +3758,7 @@ components:
       value:
         type: obstacle
         testbedId: tb-sofia-robotics
-        payload: { position: { x: 10.5, y: 0, z: -1 }, size: large }
+        payload: { position: { x: 10.5, y: 0, z: 0 }, size: large }
     TelemetryHighwayTwin:
       value:
         experimentId: ex-2027-0391
@@ -3939,6 +3948,31 @@ components:
         - t: 30
           testbedId: tb-oulu-5g-xr
           metrics: {latencyMs: 14, frameRate: 90, bandwidthMbps: 415, headsetsConnected: 2}
+    TelemetryHighwayTwinObstacle:
+      summary: since=28, after an obstacle at the tunnel entrance
+      description: |
+        The same run, with an obstacle injected on the route at the tunnel
+        entrance (event ev-0007, x 10.5). The robot detects it and stops 1 m
+        before it, at t = 30, and stays there until the experiment stops.
+      value:
+        experimentId: ex-2027-0391
+        from: 28
+        to: 30
+        samples:
+        - t: 30
+          testbedId: tb-sofia-robotics
+          metrics:
+            latencyMs: 18
+            robotPosition: {x: 7.8, y: 0, z: 0.0}
+            robotSpeedMs: 0.0
+            workersOnSite: 6
+            sensorsOnline: 12
+          events:
+          - {type: obstacle-detected, severity: warning, subject: ev-0007, simulated: true, message: Obstacle on the route at the tunnel entrance}
+          - {type: robot-stopped, severity: info, subject: robot-1, message: 'Robot stopped: obstacle 1 m ahead'}
+        - t: 30
+          testbedId: tb-oulu-5g-xr
+          metrics: {latencyMs: 14, frameRate: 90, bandwidthMbps: 415, headsetsConnected: 2}
     ResultsHighwayTwin:
       value:
         experimentId: ex-2027-0391
@@ -3954,6 +3988,26 @@ components:
         - {t: 22, testbedId: tb-sofia-robotics, type: robot-stopped, severity: info, message: 'Robot stopped: safety rule, person
             within 5 m'}
         - {t: 26, testbedId: tb-sofia-robotics, type: zone-cleared, severity: info, zoneId: red-zone-1, subject: worker-3, simulated: true, message: 'Red zone 1 clear, robot resumes'}
+        qosMet: true
+        reportUrl: /experiments/ex-2027-0391/results/report
+    ResultsHighwayTwinObstacle:
+      summary: The same run with an obstacle at the tunnel entrance
+      value:
+        experimentId: ex-2027-0391
+        status: stopped
+        window: {start: '2027-02-03T09:03:00Z', end: '2027-02-03T09:48:30Z'}
+        metrics: {avgLatencyMs: 17.4, p95LatencyMs: 23, availabilityPct: 99.8, avgFrameRate: 89.7, eventsDetected: 5, samples: 2730}
+        perTestbed:
+        - {testbedId: tb-sofia-robotics, avgLatencyMs: 20.1, availabilityPct: 99.7, eventsDetected: 5}
+        - {testbedId: tb-oulu-5g-xr, avgLatencyMs: 13.6, availabilityPct: 99.9, eventsDetected: 0}
+        events:
+        - {t: 20, testbedId: tb-sofia-robotics, type: zone-violation, severity: alarm, zoneId: red-zone-1, subject: worker-3, simulated: true, message: Worker entered red zone 1 (tunnel
+            entrance)}
+        - {t: 22, testbedId: tb-sofia-robotics, type: robot-stopped, severity: info, message: 'Robot stopped: safety rule, person
+            within 5 m'}
+        - {t: 26, testbedId: tb-sofia-robotics, type: zone-cleared, severity: info, zoneId: red-zone-1, subject: worker-3, simulated: true, message: 'Red zone 1 clear, robot resumes'}
+        - {t: 30, testbedId: tb-sofia-robotics, type: obstacle-detected, severity: warning, subject: ev-0007, simulated: true, message: Obstacle on the route at the tunnel entrance}
+        - {t: 30, testbedId: tb-sofia-robotics, type: robot-stopped, severity: info, subject: robot-1, message: 'Robot stopped: obstacle 1 m ahead'}
         qosMet: true
         reportUrl: /experiments/ex-2027-0391/results/report
     AssetTunnelEntrance:
@@ -4137,6 +4191,7 @@ components:
           - { id: zone-cleared, category: detected-event, label: Zone cleared, definition: The zone of an earlier zone violation is empty again; the alarm ends. }
           - { id: robot-stopped, category: detected-event, label: Robot stopped, definition: A robot stopped on a safety rule. }
           - { id: anomaly, category: detected-event, label: Anomaly, definition: A value the testbed flags as abnormal; the message says which. }
+          - { id: obstacle-detected, category: detected-event, label: Obstacle detected, definition: "An object blocks a robot's route; the message says where." }
           - { id: latencyMs, category: metric, label: Latency, definition: "End-to-end latency of the testbed's part of the workflow, averaged over the sample.", unit: ms, valueType: number }
           - { id: frameRate, category: metric, label: Frame rate, definition: "Frames rendered per second, averaged over the sample.", unit: Hz, valueType: number }
           - { id: bandwidthMbps, category: metric, label: Bandwidth, definition: Throughput used on the booked network., unit: Mbit/s, valueType: number }
