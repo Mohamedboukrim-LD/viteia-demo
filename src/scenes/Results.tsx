@@ -182,7 +182,7 @@ export function Results() {
             <Kpi
               icon="vr"
               label="VR smoothness"
-              value={m.avgFrameRate}
+              value={Math.round(m.avgFrameRate)}
               unit="fps"
               target={minFrameRate != null ? `Target: ${minFrameRate} fps` : "Average"}
               met={fpsMet}

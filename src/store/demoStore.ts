@@ -3,6 +3,7 @@ import { auth } from "../api/auth";
 import { api, errorMessage, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 import { isTransitional, settle, type Settled } from "../api/settle";
+import { forgetMapCamera } from "../components/euMapLoad";
 import { usePlanStore } from "./planStore";
 
 export type Theme = "dark" | "light";
@@ -103,8 +104,10 @@ type DemoState = {
   setTelemetry: (b: TelemetryBatch | null) => void;
   // The obstacle injected in this run (its event id from POST /events), one
   // per run: the telemetry and the results are then those of the run with it.
+  // `obstacleAt`: when it was added, on the simulation's clock (seconds).
   obstacleEventId: string | null;
-  setObstacleEventId: (id: string | null) => void;
+  obstacleAt: number | null;
+  setObstacle: (obstacle: { eventId: string; at: number } | null) => void;
   // Results scene
   showDocs: boolean;
   setShowDocs: (v: boolean) => void;
@@ -139,6 +142,7 @@ const initial = {
   twinPhase: "running" as TwinPhase,
   telemetry: null as TelemetryBatch | null,
   obstacleEventId: null as string | null,
+  obstacleAt: null as number | null,
   showDocs: false,
 };
 
@@ -248,7 +252,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   },
   setTwinPhase: (twinPhase) => set({ twinPhase }),
   setTelemetry: (telemetry) => set({ telemetry }),
-  setObstacleEventId: (obstacleEventId) => set({ obstacleEventId }),
+  setObstacle: (obstacle) => set({ obstacleEventId: obstacle?.eventId ?? null, obstacleAt: obstacle?.at ?? null }),
   setShowDocs: (showDocs) => set({ showDocs }),
   // Theme, contrast and language survive a reset on purpose: the recording starts in
   // the chosen look.
@@ -258,6 +262,8 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     settling = null;
     auth.set(null);
     useApiLog.getState().clear();
+    // The next take's Discover opens with its flight in
+    forgetMapCamera();
     usePlanStore.getState().reset();
     set((s) => ({ ...initial, theme: s.theme, contrast: s.contrast, language: s.language }));
   },
