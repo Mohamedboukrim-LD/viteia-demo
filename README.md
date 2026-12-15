@@ -60,7 +60,7 @@ src/scenes/               one component per scene (route)
 src/components/           sidebar, 3D EU map (and the flat globe it falls back to), filters and date calendar, lab card, assistant chat, test plan, API panel, 3D scene, telemetry panel, delay chart, API docs
 src/data/look.ts          what the design adds to the data: lab photos, short labels, headline figures
 src/data/dates.ts         the dates of the "when" filter
-src/data/site.ts          positions on the site for the 3D view, and the live averages of scene 3
+src/data/site.ts          positions on the site for the 3D view, and the live averages and headsets of scene 3
 src/components/lazy.ts    split-out 3D scene and API docs, preloaded one scene ahead
 src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C "Open Lab"), light and dark
 ```
@@ -483,7 +483,11 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   the link is always shown.
   Folded, a short note says when one scenario hands over to the next. The
   3D scene itself stays the tunnel robot's, whatever the plan. The dock
-  has no "Live data" button: the live data panel stays closed. Live figures are judged on the average so far against the
+  has no "Live data" button: the live data panel stays closed. The view
+  switch keeps the VR part in view: "View in VR · 2 headsets", the XR
+  headsets receiving the stream at the last reading (`headsetsConnected`),
+  amber when fewer are connected than booked ("1 of 2 headsets"); the VR
+  dialog says the same. Live figures are judged on the average so far against the
   QoS of the booking, as the results are; the last reading is in the
   tooltip. "What's happening now" shows the three latest events. The robot
   camera is a photo tile, closed when the scene opens (the photo does not

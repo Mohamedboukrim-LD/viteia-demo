@@ -33,7 +33,9 @@
   display: grid;
   justify-items: start;
   gap: 8px;
-  width: min(380px, calc(100% - var(--right-cover) - 330px));
+  /* clear of the view switch on the right, with its longest label ("View
+     in VR · 1 of 2 headsets") */
+  width: min(380px, calc(100% - var(--right-cover) - 432px));
 }
 
 /* Solid surfaces, so the text stays readable over the 3D scene */
@@ -405,6 +407,10 @@
 
 .views__seg--on svg { color: var(--action); }
 :root[data-theme="dark"] .views__seg--on { background: var(--surface-2); box-shadow: 0 0 0 1px var(--line-strong); }
+
+/* "· 2 headsets" after "View in VR": amber when fewer are connected than
+   booked ("· 1 of 2 headsets") */
+.views__count--short { color: var(--warn); }
 
 /* Narrow free view (live data open on a small screen): the switch keeps
    its icons only */

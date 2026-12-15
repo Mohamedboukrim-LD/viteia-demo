@@ -1,7 +1,7 @@
 import type { TelemetrySample } from "../api/client";
 import { clock } from "../data/look";
-import { PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
-import { averageSoFar } from "../data/site";
+import { HEADSETS_BOOKED, PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
+import { averageSoFar, headsetsNow, headsetsText } from "../data/site";
 import type { ReplayState } from "../telemetry/useReplay";
 import type { useMovable } from "../scenes/useMovable";
 import { Icon, type IconName } from "./icons";
@@ -85,11 +85,7 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
 
   // The headsets following the twin, against the ones booked: shown in the
   // VR view's label, and its verdict if one drops out
-  const headsets = typeof xr?.metrics.headsetsConnected === "number" ? xr.metrics.headsetsConnected : undefined;
-  const headsetsBooked = PROPOSAL.resources
-    .filter((r) => r.capabilityId === "cap-xr-headset")
-    .reduce((n, r) => n + (r.quantity ?? 1), 0);
-  const headsetsOk = headsets === undefined || headsets >= headsetsBooked;
+  const headsets = headsetsNow(replay.latest, HEADSETS_BOOKED);
 
   const speed = running ? robot?.robotSpeedMs : robot ? 0 : undefined;
   // A safety stop holds the robot with an alarm (a person in a zone) or
@@ -156,15 +152,15 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
           title={robot?.latencyMs !== undefined ? `Average since the start. Last reading: ${robot.latencyMs} ms` : undefined}
         />
         <Metric
-          label={headsets === undefined ? "VR view" : `VR view · ${headsets} headset${headsets === 1 ? "" : "s"}`}
+          label={headsets ? `VR view · ${headsets.connected} headset${headsets.connected === 1 ? "" : "s"}` : "VR view"}
           value={fps}
           unit="fps"
           status={
-            !headsetsOk
-              ? `${headsets} of ${headsetsBooked} headsets connected`
+            headsets?.short
+              ? `${headsetsText(headsets)} connected`
               : `${fpsOk ? "Smooth" : "Below target"}${minFrameRate != null ? ` · target ${minFrameRate} fps` : ""}`
           }
-          tone={fpsOk && headsetsOk ? "ok" : "warn"}
+          tone={fpsOk && !headsets?.short ? "ok" : "warn"}
           title={xr?.metrics.frameRate !== undefined ? `Average since the start. Last reading: ${xr.metrics.frameRate} fps` : undefined}
         />
         <Metric
