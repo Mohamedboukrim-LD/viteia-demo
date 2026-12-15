@@ -131,8 +131,8 @@ export const TWIN_TESTBED_ID = "tb-sofia-robotics";
 /* Where TwinScene drops the boulder, in the scenario frame. One value for the
    API payload and the view. On the robot's route, before the tunnel mouth
    (11 m): the robot meets it at the end of the scenario, whenever it is
-   added. Added once the worker has left (00:26), it lands about 3 m ahead of
-   the robot. */
+   added. Added once the worker has left (00:26), it lands about 5 m ahead of
+   the robot (x 5.6); about 3 m at 00:28. */
 export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: 0 };
 
 export const OBSTACLE_EVENT: ExperimentEvent = {

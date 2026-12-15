@@ -66,18 +66,18 @@ export function Twin() {
   const setPhase = useDemoStore((s) => s.setTwinPhase);
   const telemetry = useDemoStore((s) => s.telemetry);
   const setTelemetry = useDemoStore((s) => s.setTelemetry);
+  // The obstacle of this run, in the store with the telemetry it changed,
+  // so coming back to this step finds it again
   const obstacleEventId = useDemoStore((s) => s.obstacleEventId);
-  const setObstacleEventId = useDemoStore((s) => s.setObstacleEventId);
+  const obstacleAt = useDemoStore((s) => s.obstacleAt);
+  const setObstacle = useDemoStore((s) => s.setObstacle);
   const testbeds = useDemoStore((s) => s.testbeds);
   const [error, setError] = useState<string | null>(null);
-  // The obstacle added during the run: when, what the run card says, and
-  // where it landed (the position sent in POST /events)
-  const [injected, setInjected] = useState<{ t: number; message: string; at: { x: number; y: number; z: number } }[]>([]);
   // Pause holds the simulation clock (the run itself keeps its booking)
   const [paused, setPaused] = useState(false);
   // The live details column (what's happening, how it's going) stays
-  // folded at first, so the simulation has the whole view; "Live data" in
-  // the dock opens it
+  // folded, so the simulation has the whole view: the dock has no "Live
+  // data" button
   const [details, setDetails] = useState(false);
   // "View it in VR": how to follow the run from a headset
   const [vr, setVr] = useState(false);
@@ -124,6 +124,13 @@ export function Twin() {
   const nameOf = (id: string) => testbeds.find((t) => t.id === id)?.name ?? id;
   const running = experiment?.status === "running";
   const replay = useReplay(telemetry?.samples ?? null, running && !paused, 100, run, from);
+  // The obstacle added during the run: when, what the run card says, and
+  // where it landed (the position sent in POST /events). Shown once the
+  // replay has reached it: back on this step, the replay starts over.
+  const injected =
+    obstacleEventId !== null && obstacleAt !== null && obstacleAt <= replay.t
+      ? [{ t: obstacleAt, message: obstacleInjectedMessage(obstacleEventId), at: OBSTACLE_POSITION }]
+      : [];
 
   // `running` or `stopped` arrives as a status change, read by the store; a
   // start still settling when this scene opens is followed here too.
@@ -147,8 +154,9 @@ export function Twin() {
   const experimentId = experiment?.id;
 
   // One obstacle per run, while the scenario runs: the robot meets it at the
-  // end of the scenario, so after the end it could not react any more.
-  const obstacleOpen = !obstacleEventId && !replay.finished;
+  // end of the scenario, so after the end it could not react any more. Not
+  // before the run's telemetry is in: the reaction is merged into it.
+  const obstacleOpen = !obstacleEventId && telemetry !== null && !replay.finished;
 
   // Phase "event": POST /experiments/{id}/events with the scripted stimulus,
   // then GET /telemetry?since= for what the robot does about it. The stop
@@ -162,21 +170,24 @@ export function Twin() {
     let cancelled = false;
     const t = replay.t;
     // Samples up to here are already received; the reading replaces the rest
+    // (`since` always, 0 included: this read is the reaction, not the run)
     const since = Math.floor(t);
-    const telemetryPath = `/experiments/${experimentId}/telemetry${since ? `?since=${since}` : ""}`;
+    const telemetryPath = `/experiments/${experimentId}/telemetry?since=${since}`;
     tracked({ method: "POST", path: `/experiments/${experimentId}/events`, request: OBSTACLE_EVENT }, 202, () =>
       api.injectEvent(experimentId, OBSTACLE_EVENT),
     )
       .then((ack) => {
         if (cancelled) return;
-        setInjected((list) => [...list, { t, message: obstacleInjectedMessage(ack.eventId), at: OBSTACLE_POSITION }]);
-        setObstacleEventId(ack.eventId);
         return tracked({ method: "GET", path: telemetryPath }, 200, () =>
           api.getTelemetry(experimentId, since, OBSTACLE_RUN_EXAMPLE),
         ).then((batch) => {
           const replayed = useDemoStore.getState().telemetry;
           if (cancelled || !replayed) return;
           setTelemetry({ ...replayed, samples: mergeSamples(replayed.samples, batch.samples, since) });
+          // The run has the obstacle once the reaction is in: a failed or
+          // discarded reading leaves the results, the run card, the twin and
+          // the button as before
+          setObstacle({ eventId: ack.eventId, at: t });
         });
       })
       .catch((e: unknown) => {
@@ -227,9 +238,9 @@ export function Twin() {
   // Without it, the run is the one without the obstacle: read the telemetry
   // again from the start.
   const keepObstaclesBefore = (at: number) => {
-    setInjected((list) => list.filter((e) => e.t < at));
-    if (useDemoStore.getState().obstacleEventId && !injected.some((e) => e.t < at)) {
-      setObstacleEventId(null);
+    const added = useDemoStore.getState().obstacleAt;
+    if (added !== null && added >= at) {
+      setObstacle(null);
       requestedFor.current = null;
       setTelemetry(null);
     }
