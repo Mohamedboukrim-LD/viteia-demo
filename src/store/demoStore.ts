@@ -3,6 +3,7 @@ import { auth } from "../api/auth";
 import { api, errorMessage, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 import { isTransitional, settle, type Settled } from "../api/settle";
+import { forgetMapCamera } from "../components/euMapLoad";
 
 export type Theme = "dark" | "light";
 
@@ -231,6 +232,8 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     settling = null;
     auth.set(null);
     useApiLog.getState().clear();
+    // The next take's Discover opens with its flight in
+    forgetMapCamera();
     set((s) => ({ ...initial, theme: s.theme }));
   },
 }));
