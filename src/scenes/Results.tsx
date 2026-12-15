@@ -73,6 +73,7 @@ export function Results() {
   const experiment = useDemoStore((s) => s.experiment);
   const testbeds = useDemoStore((s) => s.testbeds);
   const showDocs = useDemoStore((s) => s.showDocs);
+  const setShowDocs = useDemoStore((s) => s.setShowDocs);
   const telemetry = useDemoStore((s) => s.telemetry);
   const obstacleEventId = useDemoStore((s) => s.obstacleEventId);
   const [results, setResults] = useState<ExperimentResults | null>(null);
@@ -99,6 +100,16 @@ export function Results() {
       .then((r) => setResults(r))
       .catch((e: unknown) => setError(errorMessage(e)));
   }, [experiment, ready, results, obstacleEventId]);
+
+  // The documentation sheet closes on Escape (and its button)
+  useEffect(() => {
+    if (!showDocs) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowDocs(false);
+    };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [showDocs, setShowDocs]);
 
   // Preload the documentation, so its step shows it without a loading state.
   // A failure here is ignored: the step asks again and shows its fallback.
@@ -171,6 +182,13 @@ export function Results() {
             : `Results are available once the experiment is stopped; it is ${experiment.status}.`}
         </p>
       )}
+      {/* Before the results (a stop still settling, a failed read): the
+          calls so far stay in sight */}
+      {!(results && m) && (
+        <div className="results__side results__side--alone">
+          <ApiPanel />
+        </div>
+      )}
 
       {results && m && (
         <>
@@ -237,7 +255,7 @@ export function Results() {
               <Kpi
                 icon="headset"
                 label="VR smoothness"
-                value={m.avgFrameRate}
+                value={Math.round(m.avgFrameRate)}
                 unit="fps"
                 target={minFrameRate != null ? `Target: ${minFrameRate} fps` : "Average"}
                 met={fpsMet}
@@ -316,7 +334,10 @@ export function Results() {
 
       {/* The documentation step: the API documentation as a sheet over the scene */}
       {showDocs && (
-        <div className="results__docs">
+        <div className="results__docs" role="dialog" aria-label="API documentation">
+          <button type="button" className="icon-btn results__docs-close" aria-label="Close the API documentation" onClick={() => setShowDocs(false)}>
+            <Icon name="x" size={18} />
+          </button>
           <Suspense fallback={<p className="placeholder">Loading the API documentation…</p>}>
             <ApiDocs />
           </Suspense>

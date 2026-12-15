@@ -16,7 +16,9 @@ npm run dev       # Vite on http://localhost:5173
 
 `npm run gen:api` regenerates `src/api/schema.d.ts` from the spec (also run by `npm run build`).
 The Discover map needs internet: vector tiles from OpenFreeMap, elevation from AWS Open Data.
-Copy `.env.example` to `.env` to point the client at another API base URL.
+Copy `.env.example` to `.env` to point the client at another API base URL;
+set `VITE_API_MOCK=false` there for a real API, so the client sends no
+mock-only headers.
 
 ## Check
 
@@ -135,8 +137,10 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   after `POST /events` the portal reads on with `GET /telemetry?since=`, and
   the results list what was detected. The mock serves fixed examples, so the
   portal names the recorded run it wants with `Prefer: example=highwayTwinObstacle`
-  (telemetry and results); a real API ignores that preference and answers
-  with the actual run. The mock ignores `since` and returns its whole
+  (telemetry and results). That header goes to the mock only
+  (`VITE_API_MOCK`): a real API answers with the actual run, and a gateway
+  whose CORS does not allow `Prefer` would refuse the request. The mock
+  ignores `since` and returns its whole
   example: a sample read later replaces the replayed one with the same `t`
   and testbed (`src/telemetry/merge.ts`).
 - Results aggregate the telemetry per testbed and overall, and state whether
@@ -387,7 +391,8 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   fixed because the mock's recorded run is: the robot meets the rock at the
   end of the scenario whenever it is added, after the red-zone stop, so the
   two stops never overlap. In the recording, add it once the worker has left
-  (00:26): it lands about 3 m ahead of the robot. One obstacle per run, and
+  (00:26): it lands about 5 m ahead of the robot (about 3 m at 00:28). One
+  obstacle per run, and
   none after 00:30. The results are then those of the run with the obstacle:
   5 events detected, the robot stopped safely twice.
 - Scene 3: the 3D view fills the screen, with a timeline of the scenario in

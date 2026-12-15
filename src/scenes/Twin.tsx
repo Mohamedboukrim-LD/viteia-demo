@@ -126,21 +126,24 @@ export function Twin() {
     let cancelled = false;
     const at = replay.t;
     // Samples up to here are already received; the reading replaces the rest
+    // (`since` always, 0 included: this read is the reaction, not the run)
     const since = Math.floor(at);
-    const telemetryPath = `/experiments/${experimentId}/telemetry${since ? `?since=${since}` : ""}`;
+    const telemetryPath = `/experiments/${experimentId}/telemetry?since=${since}`;
     tracked({ method: "POST", path: `/experiments/${experimentId}/events`, request: OBSTACLE_EVENT }, 202, () =>
       api.injectEvent(experimentId, OBSTACLE_EVENT),
     )
       .then((ack) => {
         if (cancelled) return;
         setInjected((list) => [...list, { t: at, message: obstacleInjectedMessage(ack.eventId) }]);
-        setObstacleEventId(ack.eventId);
         return tracked({ method: "GET", path: telemetryPath }, 200, () =>
           api.getTelemetry(experimentId, since, OBSTACLE_RUN_EXAMPLE),
         ).then((batch) => {
           const replayed = useDemoStore.getState().telemetry;
           if (cancelled || !replayed) return;
           setTelemetry({ ...replayed, samples: mergeSamples(replayed.samples, batch.samples, since) });
+          // The run has the obstacle once the reaction is in: a failed or
+          // discarded reading leaves the results, and the button, as before
+          setObstacleEventId(ack.eventId);
         });
       })
       .catch((e: unknown) => {

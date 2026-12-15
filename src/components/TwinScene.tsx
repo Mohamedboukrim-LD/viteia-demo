@@ -114,7 +114,8 @@ const DARK: Palette = {
   key: { color: "#e8e4dc", intensity: 1.7 },
 };
 
-/* Light or dark, from the system setting; updates live when it changes. */
+/* Light or dark, following the theme chosen in the portal (the sidebar
+   switch), for every part of the scene. */
 const PaletteContext = createContext<Palette>(LIGHT);
 const usePalette = () => useContext(PaletteContext);
 

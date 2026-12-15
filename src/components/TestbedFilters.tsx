@@ -46,12 +46,12 @@ export function TestbedFilters() {
             </>
           )}
         </Menu>
-        <span>{maxLatency === null ? "with" : "under"}</span>
+        <span>{maxLatency === null ? "with" : "within"}</span>
         <Menu label={maxLatency === null ? "any delay" : `${maxLatency} ms`} on={maxLatency !== null} title="Longest delay">
           {(close) =>
             LATENCIES.map((ms) => (
               <Item key={String(ms)} checked={maxLatency === ms} onSelect={() => { setMaxLatency(ms); close(); }}>
-                {ms === null ? "Any delay" : `Under ${ms} ms`}
+                {ms === null ? "Any delay" : `Within ${ms} ms`}
               </Item>
             ))
           }

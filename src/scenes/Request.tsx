@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { tracked } from "../api/log";
 import { failureMessage } from "../api/settle";
@@ -148,12 +148,19 @@ export function Request() {
     setPhase("sent");
   }, [setRequestText, setPhase]);
 
+  // The typed request is answered after a beat. The timer is cleared when
+  // the scene closes, and only moves a request still "sent": a reset or the
+  // director's typing in the meantime leaves the phase alone.
+  const answer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(answer.current), []);
   const onSubmit = useCallback(
     (text: string) => {
       setRequestText(text);
       setPhase("sent");
-      window.setTimeout(() => {
-        useDemoStore.getState().setRequestPhase("proposed");
+      window.clearTimeout(answer.current);
+      answer.current = window.setTimeout(() => {
+        const s = useDemoStore.getState();
+        if (s.requestPhase === "sent") s.setRequestPhase("proposed");
       }, 700);
     },
     [setRequestText, setPhase],
