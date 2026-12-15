@@ -110,6 +110,39 @@ describe("api experiments", () => {
   });
 });
 
+describe("api telemetry and results", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  const batch = { experimentId: "ex-1", from: 0, to: 0, samples: [] };
+
+  it("reads on from `since`, 0 included, and names the recorded run to the mock", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(200, batch));
+    await api.getTelemetry("ex-1");
+    await api.getTelemetry("ex-1", 0, "highwayTwinObstacle");
+    const [first, second] = fetchMock.mock.calls;
+    expect(new URL(String(first[0])).search).toBe("");
+    expect(new URL(String(second[0])).search).toBe("?since=0");
+    expect(new Headers(first[1]?.headers).has("Prefer")).toBe(false);
+    expect(new Headers(second[1]?.headers).get("Prefer")).toBe("example=highwayTwinObstacle");
+  });
+
+  it("sends no mock-only header to a real API (VITE_API_MOCK=false)", async () => {
+    vi.stubEnv("VITE_API_MOCK", "false");
+    vi.resetModules();
+    const { api: real } = await import("./client");
+    const { auth: realAuth } = await import("./auth");
+    realAuth.set("test-token");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse(200, batch));
+    await real.getTelemetry("ex-1", 26, "highwayTwinObstacle");
+    await real.getResults("ex-1", "highwayTwinObstacle");
+    expect(new URL(String(fetchMock.mock.calls[0][0])).search).toBe("?since=26");
+    for (const [, init] of fetchMock.mock.calls) expect(new Headers(init?.headers).has("Prefer")).toBe(false);
+  });
+});
+
 describe("api.uploadAsset", () => {
   it("sends multipart form data with the file and its metadata", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>

@@ -51,13 +51,22 @@ export type Principal = components["schemas"]["Principal"];
 
 // Mock: http://localhost:4010 (Prism). Real gateway: set VITE_API_BASE to ".../v1".
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:4010";
+// Mock-only requests (the `Prefer: example=` header). On unless VITE_API_MOCK
+// says otherwise: a real gateway must not get a header its CORS may refuse.
+const MOCK = (import.meta.env.VITE_API_MOCK ?? "true") !== "false";
 
 async function authHeaders(): Promise<Record<string, string>> {
   return { Accept: "application/json", Authorization: `Bearer ${await auth.token()}` };
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+/* `example` names the recorded run the mock should answer with: Prism picks
+   that example of the response (`Prefer: example=`). Sent to the mock only:
+   a real API answers with the actual run, and `Prefer` is not a CORS-safe
+   header, so a gateway that does not allow it would refuse the request. */
+async function get<T>(path: string, example?: string): Promise<T> {
+  const headers = await authHeaders();
+  if (example && MOCK) headers.Prefer = `example=${example}`;
+  const res = await fetch(`${BASE}${path}`, { headers });
   if (!res.ok) throw await readError(res, "GET", path);
   return (await res.json()) as T;
 }
@@ -141,9 +150,9 @@ export const api = {
   stopExperiment: (id: string) => post<Experiment>(`/experiments/${id}/stop`),
 
   // Batch form. The stream form (text/event-stream) is not used by the demo.
-  getTelemetry: (id: string, since = 0) =>
-    get<TelemetryBatch>(`/experiments/${id}/telemetry${since ? `?since=${since}` : ""}`),
-  getResults: (id: string) => get<ExperimentResults>(`/experiments/${id}/results`),
+  getTelemetry: (id: string, since?: number, example?: string) =>
+    get<TelemetryBatch>(`/experiments/${id}/telemetry${since !== undefined ? `?since=${since}` : ""}`, example),
+  getResults: (id: string, example?: string) => get<ExperimentResults>(`/experiments/${id}/results`, example),
   downloadTelemetryCsv: (id: string) => getBlob(`/experiments/${id}/telemetry`, "text/csv"),
   downloadReport: (id: string) => getBlob(`/experiments/${id}/results/report`, "application/pdf"),
 

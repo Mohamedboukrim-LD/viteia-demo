@@ -16,7 +16,9 @@ npm run dev       # Vite on http://localhost:5173
 
 `npm run gen:api` regenerates `src/api/schema.d.ts` from the spec (also run by `npm run build`).
 The Discover map needs internet: vector tiles from OpenFreeMap, elevation from AWS Open Data.
-Copy `.env.example` to `.env` to point the client at another API base URL.
+Copy `.env.example` to `.env` to point the client at another API base URL;
+set `VITE_API_MOCK=false` there for a real API, so the client sends no
+mock-only headers.
 
 ## Check
 
@@ -129,8 +131,18 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   demo uses the batch and replays it in real time with `useReplay`; the sample
   times live in the spec example, not in the app.
 - Events in telemetry are what the testbeds detect (zone violation, robot
-  stopped, zone cleared); they are distinct from events the user injects. An
-  alarm stays active until a `-cleared` event follows.
+  stopped, zone cleared, obstacle detected); they are distinct from events the
+  user injects. An alarm stays active until a `-cleared` event follows.
+- What a testbed does about an injected event comes back in its telemetry:
+  after `POST /events` the portal reads on with `GET /telemetry?since=`, and
+  the results list what was detected. The mock serves fixed examples, so the
+  portal names the recorded run it wants with `Prefer: example=highwayTwinObstacle`
+  (telemetry and results). That header goes to the mock only
+  (`VITE_API_MOCK`): a real API answers with the actual run, and a gateway
+  whose CORS does not allow `Prefer` would refuse the request. The mock
+  ignores `since` and returns its whole example: a sample read later
+  replaces the replayed one with the same `t` and testbed
+  (`src/telemetry/merge.ts`).
 - Results aggregate the telemetry per testbed and overall, and state whether
   the QoS requested in the booking was met.
 - The 3D scene is built from primitives; each part is a component so a GLB
@@ -469,11 +481,6 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   its time: the simulation plays again from that scenario's start (a
   stopped run is started again first, `POST /start`); on touch screens
   the link is always shown.
-  "Add an obstacle" drops a pile of rock onto the route 4 m ahead of the
-  robot (`obstacleAhead` in `src/data/proposal.ts`; the position goes in
-  the `POST /events` payload). The robot stops short of it for a moment,
-  steers round it and rejoins the route; each click adds another one, and
-  the run card lists each under the scenario it happened in.
   Folded, a short note says when one scenario hands over to the next. The
   3D scene itself stays the tunnel robot's, whatever the plan. The dock
   has no "Live data" button: the live data panel stays closed. Live figures are judged on the average so far against the
@@ -482,6 +489,20 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   camera is a photo tile, closed when the scene opens (the photo does not
   match the twin); its toggle shows it. The robot carries no label: its
   speed and state are in the side panel.
+- Scene 3, the obstacle: "Add an obstacle" drops the rock on the robot's
+  route at the tunnel entrance (x 10.5, before the tunnel mouth at 11 m).
+  The robot detects it and stops 1 m before it at 00:30, as the telemetry of
+  the API says (`GET /telemetry?since=` after `POST /events`); the run card
+  lists the obstacle and the stop under the scenario they happened in. The
+  place is fixed because the mock's recorded run is: the robot meets the
+  rock at the end of the scenario whenever it is added, after the red-zone
+  stop, so the two stops never overlap. In the recording, add it once the
+  worker has left (00:26): it lands about 5 m ahead of the robot (about 3 m
+  at 00:28). Stop the experiment only after 00:30, once the run card shows
+  the stop: the results report it either way. One obstacle per run, and
+  none after 00:30; a rerun from before the obstacle goes back to the run
+  without it. The results are then those of the run with the obstacle:
+  5 events detected, the robot stopped safely twice.
 - Results: "What happens next" keeps only the Technical Advisory Board
   review; the certificate is left out (nothing in the API issues one). The
   verified card shows the per-testbed figures and the conformance suite.

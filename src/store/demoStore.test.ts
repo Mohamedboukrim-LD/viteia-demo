@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, errorMessage, type Experiment, type StatusChange, type Testbed } from "../api/client";
 import { useApiLog } from "../api/log";
+import { getMapCamera, saveMapCamera } from "../components/euMapLoad";
 import { filterTestbeds, useDemoStore } from "./demoStore";
 
 const tb = (id: string, domains: Testbed["domains"]): Testbed => ({
@@ -37,6 +38,16 @@ describe("demo store reset", () => {
     expect(after.theme).toBe("dark");
     expect(after.requestPhase).toBe("idle");
     expect(after.booking).toBeNull();
+  });
+
+  it("forgets the run's obstacle and the map camera, so the next take starts clean", () => {
+    const s = useDemoStore.getState();
+    s.setObstacle({ eventId: "ev-0007", at: 26.4 });
+    expect(useDemoStore.getState()).toMatchObject({ obstacleEventId: "ev-0007", obstacleAt: 26.4 });
+    saveMapCamera({ center: [23.3, 42.7], zoom: 9, pitch: 50, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+    s.reset();
+    expect(useDemoStore.getState()).toMatchObject({ obstacleEventId: null, obstacleAt: null });
+    expect(getMapCamera()).toBeNull();
   });
 });
 

@@ -27,7 +27,7 @@ type Props = {
   robotSpeed: number;
   alarm: boolean;
   /** The obstacles added during the run, where each landed, in the scenario
-      frame (the API payload): on the route, ahead of the robot. */
+      frame (the API payload): on the route, at the tunnel entrance. */
   obstacles: Point[];
   /** Pixels of the view covered on the right (the open side panels): the
       picture's centre moves left by half, so the site stays in sight. */
@@ -1025,60 +1025,22 @@ function Scanner({ active }: { active: boolean }) {
   );
 }
 
-/* How the robot meets an obstacle on its route: it stops short of it for a
-   moment (it has seen it), then steers round it on one side and back onto
-   the route. In metres along the route; the hold is in seconds. */
-const AVOID = { stopAt: 2.6, hold: 1.4, reach: 2.7, side: 2.0 };
-
-/* The sideways offset that takes the robot round the obstacles: a smooth
-   bump, widest beside each one. */
-function detour(x: number, obstacles: Point[]) {
-  let z = 0;
-  for (const o of obstacles) {
-    const d = (x - o.x) / AVOID.reach;
-    if (Math.abs(d) < 1) z = Math.max(z, AVOID.side * 0.5 * (1 + Math.cos(Math.PI * d)));
-  }
-  return z;
-}
-
-function Robot({ target, speed, obstacles }: { target: THREE.Vector3; speed: number; obstacles: Point[] }) {
+/* The robot goes where the telemetry puts it: it stops for a person or an
+   obstacle when the testbed reports the stop, not on its own. */
+function Robot({ target, speed }: { target: THREE.Vector3; speed: number }) {
   const C = usePalette();
   const pos = useRobotPos();
   const ref = useRef<THREE.Group>(null);
   const lidar = useRef<THREE.Group>(null);
   const moving = speed > 0;
   const sim = useSim();
-  // Per obstacle (by its x): the sim time the robot may go on after stopping
-  const held = useRef(new Map<number, number>());
   const goal = useRef(new THREE.Vector3());
   useFrame(() => {
     if (!ref.current) return;
     const delta = sim.current.dt;
     const here = ref.current.position;
-    // Stop short of an obstacle ahead, once, for a moment
-    let hold = false;
-    for (const o of obstacles) {
-      const gap = o.x - here.x;
-      if (gap > AVOID.stopAt + 1) held.current.delete(o.x); // behind again (a rerun): stop again
-      else if (gap > 0 && gap <= AVOID.stopAt) {
-        if (!held.current.has(o.x)) held.current.set(o.x, sim.current.t + AVOID.hold);
-        if (sim.current.t < held.current.get(o.x)!) hold = true;
-      }
-    }
-    if (!hold) {
-      const prevX = here.x;
-      const prevZ = here.z;
-      goal.current.copy(target);
-      here.lerp(goal.current, Math.min(1, delta * 2));
-      here.z = target.z + detour(here.x, obstacles);
-      // turn the body the way it goes, so the swerve reads
-      const dx = here.x - prevX;
-      const dz = here.z - prevZ;
-      if (Math.abs(dx) + Math.abs(dz) > 1e-4) {
-        const yaw = Math.atan2(-dz, Math.max(dx, 1e-4));
-        ref.current.rotation.y += (yaw - ref.current.rotation.y) * Math.min(1, delta * 6);
-      }
-    }
+    goal.current.copy(target);
+    here.lerp(goal.current, Math.min(1, delta * 2));
     pos?.current.copy(here);
     if (lidar.current) lidar.current.rotation.y += delta * (moving ? 6 : 1.5);
     // a slight bob of the body while it walks
@@ -1292,7 +1254,7 @@ export function TwinScene({ robotTarget, robotSpeed, alarm, obstacles, coveredRi
               {SENSORS.map((p) => (
                 <Sensor key={`${p.x}${p.z}`} position={[p.x, 0, p.z]} />
               ))}
-              <Robot target={target} speed={robotSpeed} obstacles={obstacles} />
+              <Robot target={target} speed={robotSpeed} />
             </SimClock>
           </RobotPosContext.Provider>
         </PaletteContext.Provider>
