@@ -498,10 +498,11 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   rock at the end of the scenario whenever it is added, after the red-zone
   stop, so the two stops never overlap. In the recording, add it once the
   worker has left (00:26): it lands about 5 m ahead of the robot (about 3 m
-  at 00:28). One obstacle per run, and none after 00:30; a rerun from before
-  the obstacle goes back to the run without it. The results are then those
-  of the run with the obstacle: 5 events detected, the robot stopped safely
-  twice.
+  at 00:28). Stop the experiment only after 00:30, once the run card shows
+  the stop: the results report it either way. One obstacle per run, and
+  none after 00:30; a rerun from before the obstacle goes back to the run
+  without it. The results are then those of the run with the obstacle:
+  5 events detected, the robot stopped safely twice.
 - Results: "What happens next" keeps only the Technical Advisory Board
   review; the certificate is left out (nothing in the API issues one). The
   verified card shows the per-testbed figures and the conformance suite.
