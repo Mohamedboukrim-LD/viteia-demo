@@ -129,8 +129,16 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   demo uses the batch and replays it in real time with `useReplay`; the sample
   times live in the spec example, not in the app.
 - Events in telemetry are what the testbeds detect (zone violation, robot
-  stopped, zone cleared); they are distinct from events the user injects. An
-  alarm stays active until a `-cleared` event follows.
+  stopped, zone cleared, obstacle detected); they are distinct from events the
+  user injects. An alarm stays active until a `-cleared` event follows.
+- What a testbed does about an injected event comes back in its telemetry:
+  after `POST /events` the portal reads on with `GET /telemetry?since=`, and
+  the results list what was detected. The mock serves fixed examples, so the
+  portal names the recorded run it wants with `Prefer: example=highwayTwinObstacle`
+  (telemetry and results); a real API ignores that preference and answers
+  with the actual run. The mock ignores `since` and returns its whole
+  example: a sample read later replaces the replayed one with the same `t`
+  and testbed (`src/telemetry/merge.ts`).
 - Results aggregate the telemetry per testbed and overall, and state whether
   the QoS requested in the booking was met.
 - The 3D scene is built from primitives; each part is a component so a GLB
@@ -469,11 +477,6 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   its time: the simulation plays again from that scenario's start (a
   stopped run is started again first, `POST /start`); on touch screens
   the link is always shown.
-  "Add an obstacle" drops a pile of rock onto the route 4 m ahead of the
-  robot (`obstacleAhead` in `src/data/proposal.ts`; the position goes in
-  the `POST /events` payload). The robot stops short of it for a moment,
-  steers round it and rejoins the route; each click adds another one, and
-  the run card lists each under the scenario it happened in.
   Folded, a short note says when one scenario hands over to the next. The
   3D scene itself stays the tunnel robot's, whatever the plan. The dock
   has no "Live data" button: the live data panel stays closed. Live figures are judged on the average so far against the
@@ -482,6 +485,18 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   camera is a photo tile, closed when the scene opens (the photo does not
   match the twin); its toggle shows it. The robot carries no label: its
   speed and state are in the side panel.
+- Scene 3, the obstacle: "Add an obstacle" drops the rock on the robot's
+  route at the tunnel entrance (x 10.5, before the tunnel mouth at 11 m).
+  The robot detects it and stops 1 m before it at 00:30, as the telemetry of
+  the API says (`GET /telemetry?since=` after `POST /events`); the run card
+  lists the obstacle and the stop under the scenario they happened in. The
+  place is fixed because the mock's recorded run is: the robot meets the
+  rock at the end of the scenario whenever it is added, after the red-zone
+  stop, so the two stops never overlap. In the recording, add it once the
+  worker has left (00:26): it lands about 3 m ahead of the robot. One
+  obstacle per run, and none after 00:30; a rerun from before the obstacle
+  goes back to the run without it. The results are then those of the run
+  with the obstacle: 5 events detected, the robot stopped safely twice.
 - Results: "What happens next" keeps only the Technical Advisory Board
   review; the certificate is left out (nothing in the API issues one). The
   verified card shows the per-testbed figures and the conformance suite.
