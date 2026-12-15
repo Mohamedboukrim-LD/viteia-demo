@@ -1,20 +1,45 @@
+/* Book: the conversation on the left, the test plan and
+   "Behind the portal" on the right */
 .request {
   height: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr) 470px;
+  gap: 32px;
+  padding: 32px 32px 28px 40px;
 }
 
 .request__chat {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr auto;
+  gap: 22px;
   min-height: 0;
+}
+
+.request__head { display: grid; gap: 8px; }
+.request__head .title-xl { font-size: 2.5rem; }
+
+.request__side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.request__side > .plan { flex: none; }
+.request__side > .api { flex: 1 1 auto; min-height: 120px; }
+.request__side > .api.api--collapsed { flex: none; min-height: 0; }
+
+.request__waiting {
+  margin: 0;
+  padding: 24px;
+  color: var(--ink-soft);
 }
 
 .request__error {
   margin: var(--space-2) 0 0;
-  padding: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--signal);
   border-radius: var(--radius);
   background: var(--surface);
+  color: var(--signal);
 }

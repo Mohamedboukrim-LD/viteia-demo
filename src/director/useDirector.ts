@@ -28,6 +28,9 @@ export function useDirector() {
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === " ") {
+        // A focused control (pause, a chip, a card button) takes the space
+        // bar itself, as everywhere else: no director step behind its back
+        if (target instanceof Element && target.closest("button, a[href], [role='button'], [role='switch'], [role^='menuitem']")) return;
         e.preventDefault();
         const current = progressRef.current;
         const index = current.pathname === pathname ? current.index : 0;

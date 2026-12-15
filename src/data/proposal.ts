@@ -6,6 +6,9 @@ import type { BookingRequest, ExperimentEvent, ExperimentRequest } from "../api/
 export const USER_REQUEST =
   "I want to test a digital twin of a highway construction site, with a robot inspecting a tunnel.";
 
+/* The answer's first line, in bold (Figma, direction C, "Book") */
+export const ASSISTANT_LEAD = "Good news — two labs can run this together.";
+
 export const ASSISTANT_REPLY =
   "I found a combination on two testbeds. Sofia Robotics Lab provides a quadruped inspection robot and the site digital twin runtime. Oulu 5G/XR Lab provides a private 5G slice and two headsets to follow the site in VR. Both guarantee the latency and frame rate you need. I will load your site model tunnel_entrance_v3.glb into the twin.";
 
@@ -37,17 +40,20 @@ export const CAPABILITY_LABEL: Record<string, string> = {
   "cap-xr-headset": "XR headset",
 };
 
+// Zones in the scenario frame (the site model's glTF frame, metres, Y up), as
+// drawn in TwinScene.
+export const SCENARIO_ZONES = [
+  { id: "red-zone-1", kind: "restricted", footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 },
+  { id: "red-zone-2", kind: "restricted", footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 },
+] satisfies NonNullable<ExperimentRequest["scenario"]["zones"]>;
+
 export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): ExperimentRequest => ({
   bookingId,
   name: "Tunnel inspection with quadruped robot",
   scenario: {
     name: "highway-site-tunnel-inspection",
     assetIds,
-    // Zones in the scenario frame (the site model's glTF frame, metres, Y up), as drawn in TwinScene.
-    zones: [
-      { id: "red-zone-1", kind: "restricted", footprint: [[6.5, -3.5], [11.5, -3.5], [11.5, 3.5], [6.5, 3.5]], heightM: 4 },
-      { id: "red-zone-2", kind: "restricted", footprint: [[-5, -6.5], [1, -6.5], [1, -3.5], [-5, -3.5]], heightM: 4 },
-    ],
+    zones: SCENARIO_ZONES,
     schedule: [
       { at: 1200, type: "network-degradation", testbedId: "tb-oulu-5g-xr", payload: { extraLatencyMs: 30, durationS: 60 } },
     ],
@@ -63,8 +69,11 @@ export const EXPERIMENT_REQUEST = (bookingId: string, assetIds: string[]): Exper
 export const TWIN_TESTBED_ID = "tb-sofia-robotics";
 
 /* Where TwinScene drops the boulder, in the scenario frame. One value for the
-   API payload and the view. */
-export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: -1 };
+   API payload and the view. On the robot's route, before the tunnel mouth
+   (11 m): the robot meets it at the end of the scenario, whenever it is
+   added. Added once the worker has left (00:26), it lands about 5 m ahead of
+   the robot (x 5.6); about 3 m at 00:28. */
+export const OBSTACLE_POSITION = { x: 10.5, y: 0, z: 0 };
 
 export const OBSTACLE_EVENT: ExperimentEvent = {
   type: "obstacle",
@@ -78,3 +87,8 @@ export const OBSTACLE_PLACE = "tunnel entrance";
 
 export const obstacleInjectedMessage = (eventId: string) =>
   `Obstacle injected at the ${OBSTACLE_PLACE} (${eventId})`;
+
+/* The recorded run with the obstacle, as the mock names it in openapi.yaml
+   (telemetry and results): the robot detects the obstacle and stops 1 m
+   before it at t = 30. A real API answers with what the testbed recorded. */
+export const OBSTACLE_RUN_EXAMPLE = "highwayTwinObstacle";

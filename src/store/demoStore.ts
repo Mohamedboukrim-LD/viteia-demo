@@ -3,15 +3,27 @@ import { auth } from "../api/auth";
 import { api, errorMessage, type Asset, type Booking, type BookingRequest, type Domain, type Experiment, type Principal, type Testbed, type TelemetryBatch } from "../api/client";
 import { tracked, useApiLog } from "../api/log";
 import { isTransitional, settle, type Settled } from "../api/settle";
+import { forgetMapCamera } from "../components/euMapLoad";
 
-export type Theme = "default" | "contrast";
+export type Theme = "dark" | "light";
+
+/** "custom": the dates in `whenRange` (yyyy-mm-dd, both days included) */
+export type When = "this week" | "next 2 weeks" | "next month" | "custom";
+export type WhenRange = { from: string; to: string };
+
+/** `scripted`: the project the recording opens ("Tunnel inspection robot"),
+    once renamed: it has no card of its own on the projects screen. */
+export type Project = { name: string; testing: string; description: string; scripted?: boolean };
 
 export type RequestPhase = "idle" | "typing" | "sent" | "proposed" | "booking" | "booked" | "uploading" | "starting" | "started";
 export type TwinPhase = "running" | "event" | "stopping" | "stopped";
-
 type DemoState = {
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  // Sidebar: null follows the scene (rail on the twin, full elsewhere);
+  // true or false once the user has used the collapse button.
+  navCollapsed: boolean | null;
+  setNavCollapsed: (collapsed: boolean) => void;
 
   // Who is signed in, from GET /auth/me after the token exchange. The
   // sign-in screen shows the exchange in progress and a refused one.
@@ -20,12 +32,41 @@ type DemoState = {
   signInError: string | null;
   signIn: () => Promise<void>;
 
+  // The project made on the projects screen (front end only: the API has no
+  // projects). Creating one presets the catalogue's filters, and the
+  // catalogue opens on the best matching lab once, on arrival.
+  project: Project | null;
+  createProject: (project: Project, domains: Domain[]) => void;
+  /** Renames the open project; the scripted one (no project yet) becomes a
+      project with the new name, so the rename shows */
+  renameProject: (name: string) => void;
+  /** Back to the scripted project ("Tunnel inspection robot"): a created
+      project no longer names the sidebar or presets Discover's filters */
+  openScriptedProject: () => void;
+  focusOnArrival: boolean;
+  consumeFocusOnArrival: () => boolean;
+
   testbeds: Testbed[];
   setTestbeds: (items: Testbed[]) => void;
   loadTestbeds: () => Promise<void>;
   activeDomains: Domain[];
   toggleDomain: (domain: Domain) => void;
   setDomains: (domains: Domain[]) => void;
+  // "under 30 ms": the longest guaranteed delay a lab may have; null = any.
+  // "next 2 weeks": when the test should run (chosen, not yet filtered: the
+  // catalogue has no calendar).
+  maxLatency: number | null;
+  setMaxLatency: (ms: number | null) => void;
+  when: When;
+  whenRange: WhenRange | null;
+  setWhen: (when: When) => void;
+  setWhenRange: (range: WhenRange) => void;
+  // Labs added to the request from their photo card ("Add to your request").
+  requestLabIds: string[];
+  toggleRequestLab: (id: string) => void;
+  // The lab whose photo card is open in the catalogue.
+  selectedTestbedId: string | null;
+  setSelectedTestbedId: (id: string | null) => void;
 
   // Request scene
   requestPhase: RequestPhase;
@@ -48,6 +89,10 @@ type DemoState = {
   setTwinPhase: (phase: TwinPhase) => void;
   telemetry: TelemetryBatch | null;
   setTelemetry: (b: TelemetryBatch | null) => void;
+  // The obstacle injected in this run (its event id from POST /events), one
+  // per run: the telemetry and the results are then those of the run with it.
+  obstacleEventId: string | null;
+  setObstacleEventId: (id: string | null) => void;
   // Results scene
   showDocs: boolean;
   setShowDocs: (v: boolean) => void;
@@ -56,12 +101,20 @@ type DemoState = {
 };
 
 const initial = {
-  theme: "default" as Theme,
+  theme: "dark" as Theme,
+  navCollapsed: null as boolean | null,
   principal: null as Principal | null,
   signInPending: false,
   signInError: null as string | null,
+  project: null as Project | null,
+  focusOnArrival: false,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
+  maxLatency: null as number | null,
+  when: "next 2 weeks" as When,
+  whenRange: null as WhenRange | null,
+  selectedTestbedId: null as string | null,
+  requestLabIds: [] as string[],
   requestPhase: "idle" as RequestPhase,
   requestText: "",
   proposal: null as BookingRequest | null,
@@ -70,6 +123,7 @@ const initial = {
   experiment: null as Experiment | null,
   twinPhase: "running" as TwinPhase,
   telemetry: null as TelemetryBatch | null,
+  obstacleEventId: null as string | null,
   showDocs: false,
 };
 
@@ -91,6 +145,7 @@ let generation = 0;
 export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
+  setNavCollapsed: (navCollapsed) => set({ navCollapsed }),
   // POST /auth/token (grant `federated`), then GET /auth/me.
   signIn: () => {
     if (get().principal) return Promise.resolve();
@@ -109,6 +164,27 @@ export const useDemoStore = create<DemoState>((set, get) => ({
         });
     }
     return signingIn;
+  },
+  createProject: (project, activeDomains) =>
+    set({ project, activeDomains, selectedTestbedId: null, focusOnArrival: true }),
+  renameProject: (name) =>
+    set((s) => ({
+      project: s.project ? { ...s.project, name } : { name, testing: "A robot or machine", description: "", scripted: true },
+    })),
+  openScriptedProject: () =>
+    set((s) => ({
+      project: s.project?.scripted ? s.project : null,
+      activeDomains: initial.activeDomains,
+      maxLatency: initial.maxLatency,
+      when: initial.when,
+      whenRange: initial.whenRange,
+      selectedTestbedId: null,
+      focusOnArrival: false,
+    })),
+  consumeFocusOnArrival: () => {
+    const on = get().focusOnArrival;
+    if (on) set({ focusOnArrival: false });
+    return on;
   },
   setTestbeds: (testbeds) => set({ testbeds }),
   // After the sign-in, so the API log always starts with the same three calls.
@@ -130,6 +206,14 @@ export const useDemoStore = create<DemoState>((set, get) => ({
         : [...s.activeDomains, domain],
     })),
   setDomains: (activeDomains) => set({ activeDomains }),
+  setMaxLatency: (maxLatency) => set({ maxLatency }),
+  setWhen: (when) => set({ when }),
+  setWhenRange: (whenRange) => set({ when: "custom", whenRange }),
+  setSelectedTestbedId: (selectedTestbedId) => set({ selectedTestbedId }),
+  toggleRequestLab: (id) =>
+    set((s) => ({
+      requestLabIds: s.requestLabIds.includes(id) ? s.requestLabIds.filter((x) => x !== id) : [...s.requestLabIds, id],
+    })),
   setRequestPhase: (requestPhase) => set({ requestPhase }),
   setRequestText: (requestText) => set({ requestText }),
   setProposal: (proposal) => set({ proposal }),
@@ -158,6 +242,7 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   },
   setTwinPhase: (twinPhase) => set({ twinPhase }),
   setTelemetry: (telemetry) => set({ telemetry }),
+  setObstacleEventId: (obstacleEventId) => set({ obstacleEventId }),
   setShowDocs: (showDocs) => set({ showDocs }),
   // Theme survives a reset on purpose: the recording starts in the chosen theme.
   // The token does not: the next take signs in again, in the API log too.
@@ -166,6 +251,8 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     settling = null;
     auth.set(null);
     useApiLog.getState().clear();
+    // The next take's Discover opens with its flight in
+    forgetMapCamera();
     set((s) => ({ ...initial, theme: s.theme }));
   },
 }));
@@ -174,4 +261,12 @@ export function filterTestbeds(testbeds: Testbed[], activeDomains: Domain[]): Te
   return activeDomains.length === 0
     ? testbeds
     : testbeds.filter((t) => t.domains.some((d) => activeDomains.includes(d)));
+}
+
+/* Labs that guarantee at most `maxLatency` ms; a lab without a delay
+   guarantee does not qualify once a limit is set. */
+export function filterByLatency(testbeds: Testbed[], maxLatency: number | null): Testbed[] {
+  return maxLatency === null
+    ? testbeds
+    : testbeds.filter((t) => t.qos.maxLatencyMs !== null && t.qos.maxLatencyMs !== undefined && t.qos.maxLatencyMs <= maxLatency);
 }

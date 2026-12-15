@@ -13,12 +13,12 @@ describe("sign-in scene", () => {
     expect(steps["/signin"]).toHaveLength(1);
   });
 
-  it("presses the button: signs in, then goes to the catalogue", async () => {
+  it("presses the button: signs in, then goes to the projects", async () => {
     const signIn = vi.fn(() => Promise.resolve());
     useDemoStore.setState({ signIn });
     const navigate = vi.fn();
     steps["/signin"][0].run(navigate);
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/catalog"));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/projects"));
     expect(signIn).toHaveBeenCalledOnce();
   });
 

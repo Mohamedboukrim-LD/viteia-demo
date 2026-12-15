@@ -1,90 +1,108 @@
+/* The telemetry as the Figma's floating glass panel ("Test"): events in
+   sentences on a timeline, then one card per figure with its verdict. */
 .telemetry {
-  display: grid;
-  grid-template-rows: auto auto auto 1fr;
-  gap: var(--space-3);
-  min-height: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.telemetry__head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 20px 20px 18px;
 }
 
+.telemetry > * { flex: none; }
+
+/* C/H3 */
 .telemetry__title {
   margin: 0;
-  font-size: var(--text-m);
+  font-family: var(--font);
+  font-size: var(--text-h3);
   font-weight: 600;
+  letter-spacing: 0;
 }
 
-.telemetry__clock {
-  font-family: var(--font-mono);
-  font-size: var(--text-s);
-  color: var(--ink-soft);
-}
-
-.telemetry__alarm {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: var(--signal);
-  color: #fff;
-  font-weight: 600;
-}
-
-.telemetry__columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-
-.telemetry__testbed {
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-s);
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
-.telemetry__metric {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-1) 0;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--text-s);
-}
-
-.telemetry__label { color: var(--ink-soft); }
-
-.telemetry__value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.telemetry__events {
+.telemetry__feed {
+  flex: 0 1 auto;
   list-style: none;
   margin: 0;
-  padding: 0;
-  overflow: auto;
-  min-height: 0;
+  padding: 0 0 14px;
   display: grid;
-  gap: var(--space-1);
+  gap: 14px;
   align-content: start;
-  font-size: var(--text-s);
+  max-height: 260px;
+  min-height: 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
 }
 
 .telemetry__event {
+  position: relative;
   display: grid;
-  grid-template-columns: 3rem 1fr;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border-left: 3px solid var(--line);
+  gap: 2px;
+  padding-left: 20px;
+  font-size: 0.875rem;
+  line-height: 1.45;
 }
 
-.telemetry__event--alarm { border-left-color: var(--signal); font-weight: 600; }
-.telemetry__event--info { border-left-color: var(--ok); }
-.telemetry__event--warning { border-left-color: var(--focus); }
+.telemetry__event p { margin: 0; }
+
+/* The dot: green for the start, amber for an alarm, ink for the rest */
+.telemetry__event::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+
+.telemetry__event--ok::before { background: var(--ok); }
+.telemetry__event--warn::before { background: var(--warn); }
+
+.telemetry__time {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+
+.telemetry__metrics {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.metric {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "label value" "status value";
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.metric__label { grid-area: label; color: var(--ink-soft); font-size: 0.8125rem; }
+
+.metric__status {
+  grid-area: status;
+  margin: 0;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.metric__status--ok { color: var(--ok); }
+.metric__status--warn { color: var(--warn); }
+.metric__status--quiet { color: var(--ink-soft); }
+
+.metric__value {
+  grid-area: value;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 1.625rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metric__value small { font-size: 1.125rem; }
