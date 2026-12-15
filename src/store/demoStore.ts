@@ -18,10 +18,11 @@ export type When = "anytime" | "this week" | "next 2 weeks" | "next month" | "cu
 export type WhenRange = { from: string; to: string };
 
 /** domains: what is being tested (empty: not sure yet) */
-/** domains: what is being tested (empty: not sure yet). `scripted`: the
-    project the recording opens ("Tunnel inspection robot"), once renamed:
-    it has no card of its own on the projects screen. */
-export type Project = { name: string; domains: Domain[]; scripted?: boolean };
+export type Project = { name: string; domains: Domain[] };
+
+/** The project the recording opens: always on the projects screen, tests a robot */
+export const PROJECT_NAME = "Tunnel inspection robot";
+export const SCRIPTED_DOMAINS: Domain[] = ["robotics"];
 /** What a new project presets in Discover, besides its domains */
 export type ProjectFilters = { maxLatency: number | null; when: When; whenRange: WhenRange | null };
 
@@ -52,18 +53,23 @@ type DemoState = {
   signInError: string | null;
   signIn: () => Promise<void>;
 
-  // The project made on the projects screen (front end only: the API has no
-  // projects). Creating one presets the catalogue's filters (capabilities,
-  // delay, when), and the
-  // catalogue opens on the best matching lab once, on arrival.
-  project: Project | null;
+  // The projects are front end only (the API has none). Two can be open:
+  // the scripted one, which the recording uses, and the one made on the
+  // projects screen. Each keeps its own card, name and filters; the open one
+  // names the sidebar and presets Discover's filters (capabilities, delay,
+  // when). Creating a project opens it, and the catalogue opens on the best
+  // matching lab once, on arrival.
+  createdProject: Project | null;
+  createdFilters: ProjectFilters | null;
+  /** The scripted project's name, once renamed */
+  scriptedName: string | null;
+  openProject: "created" | "scripted";
   createProject: (project: Project, filters: ProjectFilters) => void;
-  /** Renames the open project; the scripted one (no project yet) becomes a
-      project with the new name, so the rename shows */
+  /** Renames the open project */
   renameProject: (name: string) => void;
-  /** Back to the scripted project ("Tunnel inspection robot"): a created
-      project no longer names the sidebar or presets Discover's filters */
+  /** Opens the scripted or the created project: Discover takes its filters */
   openScriptedProject: () => void;
+  openCreatedProject: () => void;
   focusOnArrival: boolean;
   consumeFocusOnArrival: () => boolean;
 
@@ -132,7 +138,10 @@ const initial = {
   principal: null as Principal | null,
   signInPending: false,
   signInError: null as string | null,
-  project: null as Project | null,
+  createdProject: null as Project | null,
+  createdFilters: null as ProjectFilters | null,
+  scriptedName: null as string | null,
+  openProject: "scripted" as "created" | "scripted",
   focusOnArrival: false,
   testbeds: [] as Testbed[],
   activeDomains: [] as Domain[],
@@ -169,6 +178,12 @@ let loadingTestbeds: Promise<void> | null = null;
 let settling: { id: string; status: Experiment["status"]; promise: Promise<Settled> } | null = null;
 let generation = 0;
 
+/** The project that is open: the created one, or the scripted one */
+export function openProjectOf(s: Pick<DemoState, "openProject" | "createdProject" | "scriptedName">): Project {
+  if (s.openProject === "created" && s.createdProject) return s.createdProject;
+  return { name: s.scriptedName ?? PROJECT_NAME, domains: SCRIPTED_DOMAINS };
+}
+
 export const useDemoStore = create<DemoState>((set, get) => ({
   ...initial,
   setTheme: (theme) => set({ theme }),
@@ -196,19 +211,43 @@ export const useDemoStore = create<DemoState>((set, get) => ({
     return signingIn;
   },
   createProject: (project, filters) =>
-    set({ project, activeDomains: project.domains, ...filters, selectedTestbedId: null, focusOnArrival: true }),
+    set({
+      createdProject: project,
+      createdFilters: filters,
+      openProject: "created",
+      activeDomains: project.domains,
+      ...filters,
+      selectedTestbedId: null,
+      focusOnArrival: true,
+    }),
   renameProject: (name) =>
-    set((s) => ({ project: s.project ? { ...s.project, name } : { name, domains: ["robotics"], scripted: true } })),
+    set((s) =>
+      s.openProject === "created" && s.createdProject
+        ? { createdProject: { ...s.createdProject, name } }
+        : { scriptedName: name },
+    ),
   openScriptedProject: () =>
-    set((s) => ({
-      project: s.project?.scripted ? s.project : null,
+    set({
+      openProject: "scripted",
       activeDomains: initial.activeDomains,
       maxLatency: initial.maxLatency,
       when: initial.when,
       whenRange: initial.whenRange,
       selectedTestbedId: null,
       focusOnArrival: false,
-    })),
+    }),
+  openCreatedProject: () =>
+    set((s) =>
+      s.createdProject
+        ? {
+            openProject: "created",
+            activeDomains: s.createdProject.domains,
+            ...(s.createdFilters ?? {}),
+            selectedTestbedId: null,
+            focusOnArrival: false,
+          }
+        : {},
+    ),
   consumeFocusOnArrival: () => {
     const on = get().focusOnArrival;
     if (on) set({ focusOnArrival: false });

@@ -32,11 +32,11 @@ type ProjectCard = { name: string; photo: string; link: string; open?: () => voi
 
 export function Projects() {
   const navigate = useNavigate();
-  const project = useDemoStore((s) => s.project);
-  // A project made on this screen; the scripted one, renamed or not, keeps its own card
-  const created = project && !project.scripted ? project : null;
-  const scriptedName = project?.scripted ? project.name : PROJECT_NAME;
+  // The project made on this screen and the scripted one each keep their card
+  const created = useDemoStore((s) => s.createdProject);
+  const scriptedName = useDemoStore((s) => s.scriptedName) ?? PROJECT_NAME;
   const openScriptedProject = useDemoStore((s) => s.openScriptedProject);
+  const openCreatedProject = useDemoStore((s) => s.openCreatedProject);
   const createProject = useDemoStore((s) => s.createProject);
   const [projectName, setProjectName] = useState("");
   // What is being tested: the catalogue's capabilities, several at once, or
@@ -56,10 +56,13 @@ export function Projects() {
     forgetMapCamera();
     navigate("/catalog");
   };
-  // "Continue" on the scripted project: Discover opens under its name,
-  // with its own filters, not a created project's
+  // "Continue" opens that project: Discover under its name, with its filters
   const enterScripted = () => {
     openScriptedProject();
+    enter();
+  };
+  const enterCreated = () => {
+    openCreatedProject();
     enter();
   };
 
@@ -87,7 +90,7 @@ export function Projects() {
 
   const createdPhoto = (created?.domains[0] && DOMAIN_PHOTO[created.domains[0]]) || PHOTOS.tunnel;
   const projects: ProjectCard[] = [
-    ...(created ? [{ name: created.name, photo: createdPhoto, link: "Continue", open: enter }] : []),
+    ...(created ? [{ name: created.name, photo: createdPhoto, link: "Continue", open: enterCreated }] : []),
     { name: scriptedName, photo: PHOTOS.sofiaRobot, link: "Continue", open: enterScripted },
     { name: "Warehouse AR picking", photo: PHOTOS.vrWoman, link: "View request" },
     { name: "Factory cobot safety", photo: PHOTOS.robotArmLab, link: "Open results" },

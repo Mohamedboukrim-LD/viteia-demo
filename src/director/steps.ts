@@ -33,8 +33,10 @@ export const steps: Record<string, Step[]> = {
   "/projects": [
     {
       label: "Open the tunnel inspection project",
-      // Discover opens with its flight in, as from the project card
+      // As "Continue" on its card: the project opens, with its own filters,
+      // and Discover opens with its flight in
       run: (navigate) => {
+        useDemoStore.getState().openScriptedProject();
         forgetMapCamera();
         navigate("/catalog");
       },
