@@ -231,3 +231,12 @@
   border-radius: var(--radius-card);
   box-shadow: 0 20px 60px rgba(29, 58, 122, 0.22);
 }
+
+/* The sheet's close button, over the documentation's top right corner */
+.results__docs-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  background: var(--surface);
+}

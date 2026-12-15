@@ -202,3 +202,36 @@ describe("settleExperiment", () => {
     expect(useDemoStore.getState().experiment?.status).toBe("stopped");
   });
 });
+
+describe("projects", () => {
+  afterEach(() => useDemoStore.getState().reset());
+
+  it("renames the scripted project by making it a project", () => {
+    const s = useDemoStore.getState();
+    expect(s.project).toBeNull();
+    s.renameProject("Tunnel north");
+    expect(useDemoStore.getState().project).toEqual({ name: "Tunnel north", domains: ["robotics"], scripted: true });
+    useDemoStore.getState().renameProject("Tunnel south");
+    expect(useDemoStore.getState().project?.name).toBe("Tunnel south");
+  });
+
+  it("goes back to the scripted project with Discover's own filters", () => {
+    const s = useDemoStore.getState();
+    s.createProject({ name: "Vineyard drone mapping", domains: ["iot"] }, { maxLatency: 20, when: "anytime", whenRange: null });
+    const made = useDemoStore.getState();
+    expect(made.activeDomains).toEqual(["iot"]);
+    expect(made.maxLatency).toBe(20);
+    made.openScriptedProject();
+    const back = useDemoStore.getState();
+    expect(back.project).toBeNull();
+    expect(back.activeDomains).toEqual([]);
+    expect(back.maxLatency).toBeNull();
+    expect(back.when).toBe("next 2 weeks");
+  });
+
+  it("keeps a renamed scripted project when going back to it", () => {
+    useDemoStore.getState().renameProject("Tunnel north");
+    useDemoStore.getState().openScriptedProject();
+    expect(useDemoStore.getState().project?.name).toBe("Tunnel north");
+  });
+});

@@ -134,6 +134,9 @@ function ProjectHead({ name, icon }: { name: string; icon: IconName }) {
         className="project-head__edit"
         aria-label={editing ? "Save project name" : "Edit project name"}
         title={editing ? "Save" : "Rename project"}
+        // Keeps the focus in the input: its blur would commit and close the
+        // editor before the click, which would then open it again
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => (editing ? commit() : startEditing())}
       >
         <Icon name={editing ? "check" : "pencil"} size={14} />
@@ -154,7 +157,8 @@ function Account() {
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const name = principal?.displayName ?? "Eleanor Hughes";
+  const name = principal?.displayName ?? principal?.subject ?? "Eleanor Hughes";
+  const organisation = principal?.organisation.name;
 
   // Closes on a click elsewhere or on Escape
   useEffect(() => {
@@ -187,6 +191,7 @@ function Account() {
         <img className="user__avatar" src={portrait} alt="" />
         <span className="account__text sidebar__text">
           <strong>{name}</strong>
+          {organisation && <small>{organisation}</small>}
         </span>
         <Icon name="caretDown" size={14} className="account__caret sidebar__text" />
       </button>
@@ -195,7 +200,10 @@ function Account() {
         <div className="account__menu" role="menu" aria-label="Account">
           <div className="account__who">
             <img className="user__avatar" src={portrait} alt="" />
-            <strong>{name}</strong>
+            <span className="account__text">
+              <strong>{name}</strong>
+              {organisation && <small>{organisation}</small>}
+            </span>
           </div>
           <button
             type="button"

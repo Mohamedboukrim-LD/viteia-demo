@@ -183,8 +183,10 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   is signed in (`GET /auth/me`), then opens the projects screen. Every other scene sends to the
   sign-in screen until someone is signed in. Both calls go through
   `tracked()`, so the API panel starts with them, before `GET /testbeds`. A
-  refused token is shown on the sign-in screen. The sidebar shows the person and their organisation from
-  `/auth/me`. The demo has no provider, so it sends the ID token of the spec
+  refused token is shown on the sign-in screen. The projects screen's sidebar
+  (the account block and its menu) shows the person and their organisation
+  from `/auth/me`; inside a project that place goes to "All projects". The
+  demo has no provider, so it sends the ID token of the spec
   example; the mock accepts any value.
 
 ## Decisions taken in tranche 7

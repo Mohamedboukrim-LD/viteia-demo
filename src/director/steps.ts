@@ -1,4 +1,5 @@
 import { continueToBooking, directorAnswerAll, directorDescribe, directorReadyAll } from "../plan/actions";
+import { forgetMapCamera } from "../components/euMapLoad";
 import { useDemoStore } from "../store/demoStore";
 
 /* Every scene is a route. Each press of the space bar runs the next step of the
@@ -32,7 +33,11 @@ export const steps: Record<string, Step[]> = {
   "/projects": [
     {
       label: "Open the tunnel inspection project",
-      run: (navigate) => navigate("/catalog"),
+      // Discover opens with its flight in, as from the project card
+      run: (navigate) => {
+        forgetMapCamera();
+        navigate("/catalog");
+      },
     },
   ],
   "/catalog": [
