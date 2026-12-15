@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import portrait from "../assets/photos/eleanor-hughes.jpg";
 import { DOMAIN_ICON } from "../data/look";
-import { useDemoStore } from "../store/demoStore";
+import { openProjectOf, useDemoStore } from "../store/demoStore";
 import { Icon, type IconName } from "./icons";
 import { Settings } from "./Settings";
 import "./Shell.css";
@@ -62,7 +62,7 @@ const HOME: { label: string; icon: IconName; path: string | null; badge?: number
   { label: "Guides & help", icon: "book", path: null },
 ];
 
-export const PROJECT_NAME = "Tunnel inspection robot";
+export { PROJECT_NAME } from "../store/demoStore";
 
 type StepState = { state: "current" | "done" | "next" | "locked"; finished: boolean };
 
@@ -134,6 +134,9 @@ function ProjectHead({ name, icon }: { name: string; icon: IconName }) {
         className="project-head__edit"
         aria-label={editing ? "Save project name" : "Edit project name"}
         title={editing ? "Save" : "Rename project"}
+        // Keeps the focus in the input: its blur would commit and close the
+        // editor before the click, which would then open it again
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => (editing ? commit() : startEditing())}
       >
         <Icon name={editing ? "check" : "pencil"} size={14} />
@@ -154,7 +157,8 @@ function Account() {
   const [open, setOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const name = principal?.displayName ?? "Eleanor Hughes";
+  const name = principal?.displayName ?? principal?.subject ?? "Eleanor Hughes";
+  const organisation = principal?.organisation.name;
 
   // Closes on a click elsewhere or on Escape
   useEffect(() => {
@@ -187,6 +191,7 @@ function Account() {
         <img className="user__avatar" src={portrait} alt="" />
         <span className="account__text sidebar__text">
           <strong>{name}</strong>
+          {organisation && <small>{organisation}</small>}
         </span>
         <Icon name="caretDown" size={14} className="account__caret sidebar__text" />
       </button>
@@ -195,7 +200,10 @@ function Account() {
         <div className="account__menu" role="menu" aria-label="Account">
           <div className="account__who">
             <img className="user__avatar" src={portrait} alt="" />
-            <strong>{name}</strong>
+            <span className="account__text">
+              <strong>{name}</strong>
+              {organisation && <small>{organisation}</small>}
+            </span>
           </div>
           <button
             type="button"
@@ -235,9 +243,9 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
   const navCollapsed = useDemoStore((s) => s.navCollapsed);
   const setNavCollapsed = useDemoStore((s) => s.setNavCollapsed);
-  const projectName = useDemoStore((s) => s.project?.name) ?? PROJECT_NAME;
-  // The project's icon: its first capability; the scripted project tests a robot
-  const projectDomain = useDemoStore((s) => (s.project ? (s.project.domains[0] ?? null) : "robotics"));
+  const projectName = useDemoStore((s) => openProjectOf(s).name);
+  // The project's icon: its first capability (none: "not sure yet")
+  const projectDomain = useDemoStore((s) => openProjectOf(s).domains[0] ?? null);
   const current = JOURNEY.findIndex((s) => s.path === pathname);
   const states = useJourney(current);
   const home = pathname === "/projects";

@@ -378,6 +378,7 @@
 
 .account__text { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
 .account__text strong { overflow: hidden; color: var(--ink); font-size: 0.9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.account__text small { overflow: hidden; color: var(--ink-soft); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
 .account__caret { flex: none; color: var(--ink-faint); }
 
 .sidebar--collapsed .account { flex: none; }

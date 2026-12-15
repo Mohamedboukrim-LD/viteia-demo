@@ -261,7 +261,11 @@ function buildStyle({ eu, rest }: Countries): StyleSpecification {
 function webglAvailable(): boolean {
   try {
     const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    // Released at once: live contexts are capped (16 in Chrome), and the
+    // twin's or the map's own would be the ones lost
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(gl);
   } catch {
     return false;
   }
@@ -329,6 +333,7 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
     }
     let cancelled = false;
     let map: MapLibre | null = null;
+    let flight: number | undefined;
     Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url"), loadEu()])
       .then(([maplibre, worker, eu]) => {
         if (cancelled || !box.current) return;
@@ -360,11 +365,6 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
         map.once("load", () => {
           if (cancelled || !map) return;
           setReady(true);
-          const land = () => {
-            introDone.current = true;
-            map?.setMinZoom(OVERVIEW_ZOOM_MIN);
-            map?.setMaxBounds(EU_BOUNDS);
-          };
           // Where the flight lands: the chosen lab, else the matching labs
           const target = () => {
             if (!map) return null;
@@ -374,6 +374,20 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
             const camera = map.cameraForBounds(boundsOf(labs) ?? EU_BOUNDS, { padding: pad, maxZoom: 5 });
             return camera ? { ...camera, pitch: TILT, bearing: -8 } : null;
           };
+          // What a flight was aimed at: the chosen lab and the labs shown
+          const aim = () => `${latest.current.highlightedId ?? ""}|${latest.current.testbeds.map((t) => t.id).join(",")}`;
+          const land = (aimed?: string) => {
+            if (cancelled || !map) return;
+            introDone.current = true;
+            map.setMinZoom(OVERVIEW_ZOOM_MIN);
+            map.setMaxBounds(EU_BOUNDS);
+            // A filter or a lab chosen during the flight: frame it now, as
+            // the effects below did not while the flight was on
+            if (aimed !== undefined && aimed !== aim()) {
+              const to = target();
+              if (to) map.flyTo({ ...to, duration: 1400, essential: true });
+            }
+          };
           if (resume) {
             land();
           } else if (reducedMotion()) {
@@ -382,11 +396,13 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
             land();
           } else {
             // A beat on the globe, then the flight in (about 2.75 s in all)
-            setTimeout(() => {
+            flight = window.setTimeout(() => {
+              if (cancelled || !map) return;
               const to = target();
-              if (!map || !to) return land();
+              if (!to) return land();
+              const aimed = aim();
               map.flyTo({ ...to, duration: 2300, curve: 1.3, essential: true });
-              map.once("moveend", land);
+              map.once("moveend", () => land(aimed));
             }, 450);
           }
         });
@@ -395,6 +411,7 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
 
     return () => {
       cancelled = true;
+      window.clearTimeout(flight);
       // Remember the view for the way back (not mid-flight: then the
       // flight plays again)
       if (map && introDone.current) {

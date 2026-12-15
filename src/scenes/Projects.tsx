@@ -32,7 +32,11 @@ type ProjectCard = { name: string; photo: string; link: string; open?: () => voi
 
 export function Projects() {
   const navigate = useNavigate();
-  const created = useDemoStore((s) => s.project);
+  // The project made on this screen and the scripted one each keep their card
+  const created = useDemoStore((s) => s.createdProject);
+  const scriptedName = useDemoStore((s) => s.scriptedName) ?? PROJECT_NAME;
+  const openScriptedProject = useDemoStore((s) => s.openScriptedProject);
+  const openCreatedProject = useDemoStore((s) => s.openCreatedProject);
   const createProject = useDemoStore((s) => s.createProject);
   const [projectName, setProjectName] = useState("");
   // What is being tested: the catalogue's capabilities, several at once, or
@@ -51,6 +55,15 @@ export function Projects() {
   const enter = () => {
     forgetMapCamera();
     navigate("/catalog");
+  };
+  // "Continue" opens that project: Discover under its name, with its filters
+  const enterScripted = () => {
+    openScriptedProject();
+    enter();
+  };
+  const enterCreated = () => {
+    openCreatedProject();
+    enter();
   };
 
   const toggleDomain = (d: Domain) => {
@@ -77,8 +90,8 @@ export function Projects() {
 
   const createdPhoto = (created?.domains[0] && DOMAIN_PHOTO[created.domains[0]]) || PHOTOS.tunnel;
   const projects: ProjectCard[] = [
-    ...(created ? [{ name: created.name, photo: createdPhoto, link: "Continue", open: enter }] : []),
-    { name: PROJECT_NAME, photo: PHOTOS.sofiaRobot, link: "Continue", open: enter },
+    ...(created ? [{ name: created.name, photo: createdPhoto, link: "Continue", open: enterCreated }] : []),
+    { name: scriptedName, photo: PHOTOS.sofiaRobot, link: "Continue", open: enterScripted },
     { name: "Warehouse AR picking", photo: PHOTOS.vrWoman, link: "View request" },
     { name: "Factory cobot safety", photo: PHOTOS.robotArmLab, link: "Open results" },
   ].slice(0, 3);

@@ -76,7 +76,7 @@ export function DelaySegment({ value, onChange }: { value: number | null; onChan
     <Menu
       label="Delay"
       icon="timer"
-      value={value === null ? "Any delay" : `Under ${value} ms`}
+      value={value === null ? "Any delay" : `${value} ms or less`}
       set={value !== null}
       onClear={() => onChange(null)}
       title="Longest delay"
@@ -84,7 +84,7 @@ export function DelaySegment({ value, onChange }: { value: number | null; onChan
       {(close) =>
         LATENCIES.map((ms) => (
           <Item key={String(ms)} checked={value === ms} onSelect={() => { onChange(ms); close(); }}>
-            {ms === null ? "Any delay" : `Under ${ms} ms`}
+            {ms === null ? "Any delay" : `${ms} ms or less`}
           </Item>
         ))
       }
