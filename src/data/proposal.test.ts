@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Domain, Testbed } from "../api/client";
-import { ASSISTANT_LEAD, ASSISTANT_REPLY, OBSTACLE_EVENT, OBSTACLE_PLACE, OBSTACLE_POSITION, assistantFor, obstacleInjectedMessage } from "./proposal";
+import {
+  ASSISTANT_LEAD,
+  ASSISTANT_REPLY,
+  HEADSETS_BOOKED,
+  OBSTACLE_EVENT,
+  OBSTACLE_PLACE,
+  OBSTACLE_POSITION,
+  assistantFor,
+  obstacleInjectedMessage,
+} from "./proposal";
+
+describe("headsets booked", () => {
+  it("are the two XR headsets the assistant offers", () => {
+    expect(HEADSETS_BOOKED).toBe(2);
+    expect(ASSISTANT_REPLY).toContain("two headsets");
+  });
+});
 
 describe("obstacle event", () => {
   it("carries a position, not a place name", () => {

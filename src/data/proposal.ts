@@ -44,6 +44,12 @@ export const PROPOSAL: BookingRequest = {
 export const PLAN_LAB_IDS = [...new Set(PROPOSAL.resources.map((r) => r.testbedId))];
 export const TEST_NEEDS: Domain[] = ["digital_twin", "robotics", "5g", "xr"];
 
+/* The XR headsets the plan books: the headsets connected in the telemetry
+   are judged against them */
+export const HEADSETS_BOOKED = PROPOSAL.resources
+  .filter((r) => r.capabilityId === "cap-xr-headset")
+  .reduce((n, r) => n + (r.quantity ?? 1), 0);
+
 /** "A", "A and B", "A, B and C" */
 const names = (labs: Testbed[]) => joinWords(labs.map((t) => t.name), "and");
 

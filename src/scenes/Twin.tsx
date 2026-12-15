@@ -9,6 +9,7 @@ import { VrModal } from "../components/VrModal";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { clock } from "../data/look";
 import {
+  HEADSETS_BOOKED,
   OBSTACLE_EVENT,
   OBSTACLE_POSITION,
   OBSTACLE_RUN_EXAMPLE,
@@ -16,6 +17,7 @@ import {
   TWIN_TESTBED_ID,
   obstacleInjectedMessage,
 } from "../data/proposal";
+import { headsetsNow, headsetsText } from "../data/site";
 import { useDemoStore } from "../store/demoStore";
 import { usePlanStore } from "../store/planStore";
 import { duration } from "../plan/model";
@@ -350,6 +352,9 @@ export function Twin() {
     setPhase("stopping");
   };
   const xrLab = nameOf(experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID) ?? TWIN_TESTBED_ID);
+  // The headsets following the run, on the VR switch so the VR part stays in
+  // view (the live data column is closed); amber when one drops out
+  const headsets = headsetsNow(replay.latest, HEADSETS_BOOKED);
   // What happened so far, to show under the scenario it happened in
   const happened = [
     ...replay.events.map((e) => ({
@@ -559,14 +564,24 @@ export function Twin() {
         )}
       </header>
 
-      {/* The view switch, top centre: this page shows the simulation; VR
-          explains how to follow the same run from a headset */}
+      {/* The view switch, top right: this page shows the simulation; VR
+          explains how to follow the same run from a headset, and says how
+          many headsets follow it */}
       <div className="views glass" role="group" aria-label="View">
         <button type="button" className="views__seg views__seg--on" aria-pressed="true">
           <Icon name="cube" size={16} /> Simulation
         </button>
         <button type="button" className="views__seg" aria-pressed="false" aria-haspopup="dialog" onClick={() => setVr(true)}>
-          <Icon name="vr" size={16} /> View in VR
+          <Icon name="vr" size={16} />
+          <span>
+            View in VR
+            {headsets && (
+              <span className={`views__count${headsets.short ? " views__count--short" : ""}`}>
+                {" · "}
+                {headsetsText(headsets)}
+              </span>
+            )}
+          </span>
         </button>
       </div>
 
@@ -713,7 +728,7 @@ export function Twin() {
           </div>
         </div>
       )}
-      <VrModal open={vr} onClose={() => setVr(false)} experimentId={experiment.id} xrLab={xrLab} />
+      <VrModal open={vr} onClose={() => setVr(false)} experimentId={experiment.id} xrLab={xrLab} headsets={headsets} />
       {error && (
         <p role="alert" className="twin__error">
           {error}

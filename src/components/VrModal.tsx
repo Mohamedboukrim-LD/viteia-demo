@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { headsetsText, type Headsets } from "../data/site";
 import { Icon } from "./icons";
 import "./VrModal.css";
 
@@ -12,10 +13,23 @@ function pairingCode(seed: string) {
 }
 
 /* "View it in VR": how to follow the same run from a headset, in three
-   steps, with the pairing code and the headset's status. A native modal
-   dialog: focus stays inside, Escape and the backdrop close it, and it
-   shows above the simulation in full screen too. */
-export function VrModal({ open, onClose, experimentId, xrLab }: { open: boolean; onClose: () => void; experimentId: string; xrLab: string }) {
+   steps, with the pairing code and the headsets' status (how many already
+   follow the run, as the "View in VR" switch says). A native modal dialog:
+   focus stays inside, Escape and the backdrop close it, and it shows above
+   the simulation in full screen too. */
+export function VrModal({
+  open,
+  onClose,
+  experimentId,
+  xrLab,
+  headsets,
+}: {
+  open: boolean;
+  onClose: () => void;
+  experimentId: string;
+  xrLab: string;
+  headsets: Headsets | undefined;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState(false);
   const code = pairingCode(experimentId);
@@ -98,7 +112,7 @@ export function VrModal({ open, onClose, experimentId, xrLab }: { open: boolean;
         <footer className="vr__foot">
           <p className="vr__wait" role="status">
             <span className="vr__pulse" aria-hidden="true" />
-            Waiting for a headset to connect…
+            {headsets ? `${headsetsText(headsets)} connected · waiting for another…` : "Waiting for a headset to connect…"}
           </p>
           <button type="button" className="btn btn--primary" onClick={onClose}>
             Done

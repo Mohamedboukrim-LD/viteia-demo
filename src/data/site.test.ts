@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TelemetrySample } from "../api/client";
-import { averageSoFar } from "./site";
+import { averageSoFar, headsetsNow, headsetsText } from "./site";
 
 const samples: TelemetrySample[] = [
   { t: 0, testbedId: "a", metrics: { latencyMs: 18, robotPosition: { x: -12, y: 0, z: 0 } } },
@@ -17,5 +17,38 @@ describe("averageSoFar", () => {
   });
   it("has no value before data", () => {
     expect(averageSoFar([], "a", "latencyMs", 5)).toBeUndefined();
+  });
+});
+
+describe("headsetsNow", () => {
+  const xr = (testbedId: string, headsetsConnected: unknown): TelemetrySample => ({
+    t: 0,
+    testbedId,
+    metrics: { frameRate: 90, headsetsConnected },
+  });
+
+  it("has no value before a lab reports its headsets", () => {
+    expect(headsetsNow({}, 2)).toBeUndefined();
+    expect(headsetsNow({ a: samples[0], b: samples[1] }, 2)).toBeUndefined();
+    expect(headsetsNow({ b: xr("b", "2") }, 2)).toBeUndefined();
+  });
+
+  it("adds up the headsets connected over the labs, against the ones booked", () => {
+    expect(headsetsNow({ a: samples[0], b: xr("b", 2) }, 2)).toEqual({ connected: 2, booked: 2, short: false });
+    expect(headsetsNow({ b: xr("b", 1), c: xr("c", 2) }, 2)).toEqual({ connected: 3, booked: 2, short: false });
+  });
+
+  it("is short when fewer are connected than booked", () => {
+    expect(headsetsNow({ b: xr("b", 1) }, 2)).toEqual({ connected: 1, booked: 2, short: true });
+    expect(headsetsNow({ b: xr("b", 0) }, 2)).toEqual({ connected: 0, booked: 2, short: true });
+  });
+});
+
+describe("headsetsText", () => {
+  it("says how many are connected, and out of how many when short", () => {
+    expect(headsetsText({ connected: 2, booked: 2, short: false })).toBe("2 headsets");
+    expect(headsetsText({ connected: 1, booked: 1, short: false })).toBe("1 headset");
+    expect(headsetsText({ connected: 1, booked: 2, short: true })).toBe("1 of 2 headsets");
+    expect(headsetsText({ connected: 0, booked: 1, short: true })).toBe("0 of 1 headset");
   });
 });
