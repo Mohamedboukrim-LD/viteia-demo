@@ -444,6 +444,7 @@
 }
 
 .user:hover { background: var(--nav-hover); }
+.sidebar--collapsed .user { justify-content: center; padding: 6px 0; }
 
 .user__avatar {
   display: grid;

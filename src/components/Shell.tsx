@@ -93,6 +93,9 @@ function ProjectHead({ name, icon }: { name: string; icon: IconName }) {
         className="project-head__edit"
         aria-label={editing ? "Save project name" : "Edit project name"}
         title={editing ? "Save" : "Rename project"}
+        // Keeps the focus in the input: its blur would commit and close the
+        // editor before the click, which would then open it again
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => (editing ? commit() : startEditing())}
       >
         <Icon name={editing ? "check" : "pencil"} size={14} />
@@ -140,6 +143,15 @@ export function Sidebar({ pathname }: { pathname: string }) {
   const setNavCollapsed = useDemoStore((s) => s.setNavCollapsed);
   const projectName = useDemoStore((s) => s.project?.name) ?? PROJECT_NAME;
   const projectKind = useDemoStore((s) => s.project?.testing) ?? "A robot or machine";
+  // Who is signed in and for which organisation (GET /auth/me)
+  const principal = useDemoStore((s) => s.principal);
+  const person = principal?.displayName ?? principal?.subject;
+  const initials = (person ?? "")
+    .split(/\s+/)
+    .map((w) => w[0] ?? "")
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
   const current = JOURNEY.findIndex((s) => s.path === pathname);
   const home = pathname === "/projects";
   const collapsed = navCollapsed ?? pathname === "/twin";
@@ -223,6 +235,15 @@ export function Sidebar({ pathname }: { pathname: string }) {
 
       <span className="sidebar__spacer" />
       <div className="sidebar__foot">
+        {principal && (
+          <div className="user" title={`${person} · ${principal.organisation.name}`}>
+            <span className="user__avatar" aria-hidden="true">{initials}</span>
+            <span className="user__text sidebar__text">
+              <strong>{person}</strong>
+              <small>{principal.organisation.name}</small>
+            </span>
+          </div>
+        )}
         <div className="sidebar__controls">
           <Language />
           <ThemeSwitch />

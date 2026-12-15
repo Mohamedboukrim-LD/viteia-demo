@@ -11,7 +11,9 @@ export type Theme = "dark" | "light";
 export type When = "this week" | "next 2 weeks" | "next month" | "custom";
 export type WhenRange = { from: string; to: string };
 
-export type Project = { name: string; testing: string; description: string };
+/** `scripted`: the project the recording opens ("Tunnel inspection robot"),
+    once renamed: it has no card of its own on the projects screen. */
+export type Project = { name: string; testing: string; description: string; scripted?: boolean };
 
 export type RequestPhase = "idle" | "typing" | "sent" | "proposed" | "booking" | "booked" | "uploading" | "starting" | "started";
 export type TwinPhase = "running" | "event" | "stopping" | "stopped";
@@ -35,7 +37,12 @@ type DemoState = {
   // catalogue opens on the best matching lab once, on arrival.
   project: Project | null;
   createProject: (project: Project, domains: Domain[]) => void;
+  /** Renames the open project; the scripted one (no project yet) becomes a
+      project with the new name, so the rename shows */
   renameProject: (name: string) => void;
+  /** Back to the scripted project ("Tunnel inspection robot"): a created
+      project no longer names the sidebar or presets Discover's filters */
+  openScriptedProject: () => void;
   focusOnArrival: boolean;
   consumeFocusOnArrival: () => boolean;
 
@@ -161,7 +168,19 @@ export const useDemoStore = create<DemoState>((set, get) => ({
   createProject: (project, activeDomains) =>
     set({ project, activeDomains, selectedTestbedId: null, focusOnArrival: true }),
   renameProject: (name) =>
-    set((s) => (s.project ? { project: { ...s.project, name } } : {})),
+    set((s) => ({
+      project: s.project ? { ...s.project, name } : { name, testing: "A robot or machine", description: "", scripted: true },
+    })),
+  openScriptedProject: () =>
+    set((s) => ({
+      project: s.project?.scripted ? s.project : null,
+      activeDomains: initial.activeDomains,
+      maxLatency: initial.maxLatency,
+      when: initial.when,
+      whenRange: initial.whenRange,
+      selectedTestbedId: null,
+      focusOnArrival: false,
+    })),
   consumeFocusOnArrival: () => {
     const on = get().focusOnArrival;
     if (on) set({ focusOnArrival: false });
