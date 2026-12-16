@@ -491,7 +491,10 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   amber when fewer are connected than booked ("1 of 2 headsets"); the VR
   dialog says the same. Live figures are judged on the average so far against the
   QoS of the booking, as the results are; the last reading is in the
-  tooltip. "What's happening now" shows the three latest events. The robot
+  tooltip. The booking is the one in the store (made from the plan: its
+  headsets are counted from the XR resources, its targets are the QoS),
+  with the scripted one as the fallback; a plan without VR or without a
+  frame-rate criterion is not graded on them. "What's happening now" shows the three latest events. The robot
   camera is a photo tile, closed when the scene opens (the photo does not
   match the twin); its toggle shows it. The robot carries no label: its
   speed and state are in the side panel.

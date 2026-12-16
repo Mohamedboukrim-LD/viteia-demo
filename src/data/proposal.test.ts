@@ -3,18 +3,26 @@ import type { Domain, Testbed } from "../api/client";
 import {
   ASSISTANT_LEAD,
   ASSISTANT_REPLY,
-  HEADSETS_BOOKED,
   OBSTACLE_EVENT,
   OBSTACLE_PLACE,
   OBSTACLE_POSITION,
+  PROPOSAL,
   assistantFor,
+  headsetsBooked,
   obstacleInjectedMessage,
 } from "./proposal";
 
 describe("headsets booked", () => {
-  it("are the two XR headsets the assistant offers", () => {
-    expect(HEADSETS_BOOKED).toBe(2);
+  it("are the two XR headsets the scripted assistant offers", () => {
+    expect(headsetsBooked(PROPOSAL)).toBe(2);
     expect(ASSISTANT_REPLY).toContain("two headsets");
+  });
+
+  it("are counted from the booking, not the script", () => {
+    const noVr = { ...PROPOSAL, resources: PROPOSAL.resources.filter((r) => r.capabilityId !== "cap-xr-headset") };
+    expect(headsetsBooked(noVr)).toBe(0);
+    const otherLab = { ...PROPOSAL, resources: [{ testbedId: "tb-stuttgart-vr", capabilityId: "cap-stuttgart-vr-xr", quantity: 3 }] };
+    expect(headsetsBooked(otherLab)).toBe(3);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Domain, Testbed } from "../api/client";
-import { draftFrom, followUps, respond, sectionsOf, setupFor } from "./assistant";
+import { draftFrom, followUps, respond, sectionsOf, setupFor, suggestedCriteria } from "./assistant";
 import { emptyPlan, missingForBooking, readyToBook, toBooking, uncovered, usesOf, type Plan } from "./model";
 import { ROBOT_INSPECTION, TEMPLATES, XR_TRAINING, promptOf } from "./templates";
 
@@ -89,9 +89,34 @@ describe("the assistant", () => {
 describe("the booking request made from the plan", () => {
   it("books what each lab is used for, on the first preferred day, with the targets as QoS", () => {
     const booking = toBooking(planFrom([SOFIA, OULU]));
-    expect(booking.resources.map((r) => r.capabilityId)).toEqual(["cap-quadruped-01", "cap-dt-engine", "cap-5g-slice"]);
+    expect(booking.resources.map((r) => [r.capabilityId, r.quantity])).toEqual([
+      ["cap-quadruped-01", 1],
+      ["cap-dt-engine", 1],
+      ["cap-5g-slice", 1],
+      ["cap-xr-headset", 2],
+    ]);
     expect(booking.window).toEqual({ start: "2027-02-03T09:00:00Z", end: "2027-02-03T11:00:00Z" });
-    expect(booking.qos).toEqual({ maxLatencyMs: 20 });
+    expect(booking.qos).toEqual({ maxLatencyMs: 20, minFrameRate: 90 });
+  });
+
+  it("carries the plan's own targets, and no VR when no lab is used for it", () => {
+    const plan = planFrom([SOFIA]);
+    plan.criteria = plan.criteria.map((c) => (c.metric === "latency" ? { ...c, value: 15 } : c)).filter((c) => c.metric !== "fps");
+    const booking = toBooking(plan);
+    expect(booking.resources.some((r) => r.capabilityId === "cap-xr-headset")).toBe(false);
+    expect(booking.qos).toEqual({ maxLatencyMs: 15 });
+  });
+});
+
+describe("the criteria the assistant suggests", () => {
+  it("add the VR frame rate for a robot followed in VR", () => {
+    const plan = { ...planFrom([SOFIA, OULU]), criteria: [] };
+    expect(suggestedCriteria(plan).map((c) => c.metric)).toEqual(["detection", "recovery", "latency", "fps"]);
+  });
+
+  it("stay the robot's own without VR", () => {
+    const plan = { ...planFrom([SOFIA, OULU]), needs: ["robotics", "digital_twin", "5g"] as Domain[], criteria: [] };
+    expect(suggestedCriteria(plan).map((c) => c.metric)).toEqual(["detection", "recovery", "latency"]);
   });
 });
 

@@ -43,8 +43,8 @@ const WHEN = { from: "2027-02-03", to: "2027-02-10" };
 export const ROBOT_INSPECTION: Template = {
   id: "robot-inspection",
   name: "Robot inspection with a digital twin",
-  summary: "A robot inspects a site while its digital twin follows it live; the network drops on purpose.",
-  needs: ["robotics", "digital_twin", "5g"],
+  summary: "A robot inspects a site while its digital twin follows it live, in VR too; the network drops on purpose.",
+  needs: ["robotics", "digital_twin", "5g", "xr"],
   build: () => ({
     name: "Tunnel crack inspection",
     goal: "Prove that our robot finds at least 95 % of cracks in a tunnel, even when the network drops.",
@@ -55,7 +55,7 @@ export const ROBOT_INSPECTION: Template = {
       item("twin", "Tunnel site model", { format: "glb" }),
       item("software", "Fleet control software", { delivery: "remote" }),
     ],
-    needs: ["robotics", "digital_twin", "5g"],
+    needs: ["robotics", "digital_twin", "5g", "xr"],
     ...course(
       [
         ["Calibrate the robot", 600],
@@ -68,7 +68,7 @@ export const ROBOT_INSPECTION: Template = {
         ["light", 1, 720, 120],
       ],
     ),
-    criteria: criteria([["detection"], ["recovery"], ["latency"]]),
+    criteria: criteria([["detection"], ["recovery"], ["latency"], ["fps"]]),
     data: { items: ["logs", "video", "replay", "metrics"], report: "pdf" },
     when: { ...WHEN, hours: 2 },
   }),

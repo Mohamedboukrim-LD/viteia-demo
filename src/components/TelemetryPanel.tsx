@@ -1,6 +1,6 @@
-import type { TelemetrySample } from "../api/client";
+import type { BookingRequest, TelemetrySample } from "../api/client";
 import { clock } from "../data/look";
-import { HEADSETS_BOOKED, PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
+import { TWIN_TESTBED_ID, headsetsBooked } from "../data/proposal";
 import { averageSoFar, headsetsNow, headsetsText } from "../data/site";
 import type { ReplayState } from "../telemetry/useReplay";
 import type { useMovable } from "../scenes/useMovable";
@@ -8,6 +8,8 @@ import { Icon, type IconName } from "./icons";
 import "./TelemetryPanel.css";
 
 type Props = {
+  // The booking the run is judged against: its targets and headsets
+  booking: BookingRequest;
   replay: ReplayState;
   samples: TelemetrySample[] | null;
   injected: { t: number; message: string }[];
@@ -54,7 +56,7 @@ const zoneName = (id: string) => `zone ${id.split("-").pop()}`;
    for each figure whether it is fine, against the QoS of the booking. The
    connection and the VR view are judged on the average so far, as the
    results are; the last reading is in the tooltip. */
-export function TelemetryPanel({ replay, samples, injected, testbedNames, running, live, handle, onClose }: Props) {
+export function TelemetryPanel({ booking, replay, samples, injected, testbedNames, running, live, handle, onClose }: Props) {
   // Everything so far, newest first; the list scrolls when it grows
   const feed = [
     { t: 0, message: `The test started on ${testbedNames.join(" and ")}.`, kind: "start" as Kind, key: "start" },
@@ -72,8 +74,8 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
 
   const robot = replay.latest[TWIN_TESTBED_ID]?.metrics;
   const xr = Object.values(replay.latest).find((s) => s?.metrics.frameRate !== undefined);
-  const maxLatency = PROPOSAL.qos?.maxLatencyMs;
-  const minFrameRate = PROPOSAL.qos?.minFrameRate;
+  const maxLatency = booking.qos?.maxLatencyMs;
+  const minFrameRate = booking.qos?.minFrameRate;
 
   const latencyAvg = averageSoFar(samples, TWIN_TESTBED_ID, "latencyMs", replay.t);
   const latency = latencyAvg === undefined ? undefined : Math.round(latencyAvg);
@@ -85,7 +87,7 @@ export function TelemetryPanel({ replay, samples, injected, testbedNames, runnin
 
   // The headsets following the twin, against the ones booked: shown in the
   // VR view's label, and its verdict if one drops out
-  const headsets = headsetsNow(replay.latest, HEADSETS_BOOKED);
+  const headsets = headsetsNow(replay.latest, headsetsBooked(booking));
 
   const speed = running ? robot?.robotSpeedMs : robot ? 0 : undefined;
   // A safety stop holds the robot with an alarm (a person in a zone) or

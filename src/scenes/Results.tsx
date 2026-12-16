@@ -67,6 +67,8 @@ function minutes(window: { start: string; end: string }) {
 export function Results() {
   const experiment = useDemoStore((s) => s.experiment);
   const testbeds = useDemoStore((s) => s.testbeds);
+  // The booking the run is judged against: from the plan, or the scripted one
+  const booking = useDemoStore((s) => s.proposal) ?? PROPOSAL;
   const showDocs = useDemoStore((s) => s.showDocs);
   const setShowDocs = useDemoStore((s) => s.setShowDocs);
   const telemetry = useDemoStore((s) => s.telemetry);
@@ -128,8 +130,8 @@ export function Results() {
   const passed = used.length ? Math.min(...used.map((t) => t.conformance?.passed ?? 0)) : 0;
 
   // The targets of the booking, judged at the precision they are shown with.
-  const maxLatency = PROPOSAL.qos?.maxLatencyMs;
-  const minFrameRate = PROPOSAL.qos?.minFrameRate;
+  const maxLatency = booking.qos?.maxLatencyMs;
+  const minFrameRate = booking.qos?.minFrameRate;
   const m = results?.metrics;
   const latencyMet = m && maxLatency != null ? m.avgLatencyMs <= maxLatency : undefined;
   const fpsMet = m?.avgFrameRate != null && minFrameRate != null ? Math.round(m.avgFrameRate) >= minFrameRate : undefined;

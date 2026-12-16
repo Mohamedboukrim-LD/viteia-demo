@@ -59,9 +59,11 @@ export function setupFor(labs: Testbed[], needs: Domain[], previous: LabSetup[] 
 
 function pickTemplate(text: string): Template {
   const t = text.toLowerCase();
-  if (/\b(vr|xr|headset|training|trainee|virtual reality)\b/.test(t)) return XR_TRAINING;
+  // A robot followed in VR is still a robot test
+  const robot = /\brobots?\b/.test(t);
+  if (!robot && /\b(vr|xr|headset|training|trainee|virtual reality)\b/.test(t)) return XR_TRAINING;
   if (/\b(cobot|factory|arm|pick)\b/.test(t)) return COBOT_SAFETY;
-  if (/\b(sensors?|iot|gateways?|stream(s|ing)?)\b/.test(t) && !/\brobots?\b/.test(t)) return NETWORK_RESILIENCE;
+  if (!robot && /\b(sensors?|iot|gateways?|stream(s|ing)?)\b/.test(t)) return NETWORK_RESILIENCE;
   return ROBOT_INSPECTION;
 }
 
@@ -119,12 +121,17 @@ export function followUps(plan: Plan, ctx: Context): Turn[] {
 
 export function suggestedCriteria(plan: Plan): Criterion[] {
   const has = (m: Criterion["metric"]) => plan.criteria.some((c) => c.metric === m);
-  const pool: Criterion["metric"][] = plan.needs.includes("xr")
-    ? ["fps", "latency", "dropouts"]
-    : plan.needs.includes("iot") && !plan.needs.includes("robotics")
-      ? ["uptime", "recovery", "latency"]
-      : ["detection", "recovery", "latency", "position"];
-  return criteria(pool.filter((m) => !has(m)).slice(0, 3).map((m) => [m]));
+  const need = (d: Domain) => plan.needs.includes(d);
+  const pool: Criterion["metric"][] =
+    need("xr") && !need("robotics")
+      ? ["fps", "latency", "dropouts"]
+      : need("iot") && !need("robotics")
+        ? ["uptime", "recovery", "latency"]
+        : ["detection", "recovery", "latency", "position"];
+  const picked = pool.filter((m) => !has(m)).slice(0, 3);
+  // A robot followed in VR: the frame rate of the VR view too
+  if (need("robotics") && need("xr") && !has("fps")) picked.push("fps");
+  return criteria(picked.map((m) => [m]));
 }
 
 /** The first draft, from the user's own words */

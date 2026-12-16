@@ -9,12 +9,12 @@ import { VrModal } from "../components/VrModal";
 import type { TwinScene as TwinSceneView } from "../components/TwinScene";
 import { clock } from "../data/look";
 import {
-  HEADSETS_BOOKED,
   OBSTACLE_EVENT,
   OBSTACLE_POSITION,
   OBSTACLE_RUN_EXAMPLE,
   PROPOSAL,
   TWIN_TESTBED_ID,
+  headsetsBooked,
   obstacleInjectedMessage,
 } from "../data/proposal";
 import { headsetsNow, headsetsText } from "../data/site";
@@ -74,6 +74,9 @@ export function Twin() {
   const obstacleAt = useDemoStore((s) => s.obstacleAt);
   const setObstacle = useDemoStore((s) => s.setObstacle);
   const testbeds = useDemoStore((s) => s.testbeds);
+  // The booking the run is judged against: the one made from the plan, or
+  // the scripted one when the demo started on the test
+  const booking = useDemoStore((s) => s.proposal) ?? PROPOSAL;
   const [error, setError] = useState<string | null>(null);
   // Pause holds the simulation clock (the run itself keeps its booking)
   const [paused, setPaused] = useState(false);
@@ -327,7 +330,7 @@ export function Twin() {
 
   const sofia = replay.latest[TWIN_TESTBED_ID]?.metrics;
   const names = experiment.testbedIds.map(nameOf);
-  const hours = (Date.parse(PROPOSAL.window.end) - Date.parse(PROPOSAL.window.start)) / 3_600_000;
+  const hours = (Date.parse(booking.window.end) - Date.parse(booking.window.start)) / 3_600_000;
   const controlsOn = running && phase === "running" && !restarting;
   // Stopped (by "Stop safely" or the director): the bar offers to run again
   const stopped = experiment.status === "stopped" || (phase === "stopped" && experiment.status !== "stopping" && !running);
@@ -354,7 +357,7 @@ export function Twin() {
   const xrLab = nameOf(experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID) ?? TWIN_TESTBED_ID);
   // The headsets following the run, on the VR switch so the VR part stays in
   // view (the live data column is closed); amber when one drops out
-  const headsets = headsetsNow(replay.latest, HEADSETS_BOOKED);
+  const headsets = headsetsNow(replay.latest, headsetsBooked(booking));
   // What happened so far, to show under the scenario it happened in
   const happened = [
     ...replay.events.map((e) => ({
@@ -621,6 +624,7 @@ export function Twin() {
         inert={!details}
       >
         <TelemetryPanel
+          booking={booking}
           replay={replay}
           samples={telemetry?.samples ?? null}
           injected={injected}
