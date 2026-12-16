@@ -2730,7 +2730,7 @@ export interface operations {
                      * @example {
                      *       "subject": "usr-7f3a",
                      *       "kind": "person",
-                     *       "displayName": "Demo user",
+                     *       "displayName": "Eleanor Hughes",
                      *       "organisation": {
                      *         "id": "org-demo-construction",
                      *         "name": "Demo construction company",
@@ -3100,8 +3100,8 @@ export interface operations {
                      *         },
                      *         {
                      *           "id": "usr-7f3a",
-                     *           "email": "demo-user@demo-construction.example",
-                     *           "displayName": "Demo user",
+                     *           "email": "eleanor.hughes@demo-construction.example",
+                     *           "displayName": "Eleanor Hughes",
                      *           "roles": [
                      *             "user"
                      *           ],
@@ -3241,8 +3241,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "id": "usr-7f3a",
-                     *       "email": "demo-user@demo-construction.example",
-                     *       "displayName": "Demo user",
+                     *       "email": "eleanor.hughes@demo-construction.example",
+                     *       "displayName": "Eleanor Hughes",
                      *       "roles": [
                      *         "user",
                      *         "organisation-admin"

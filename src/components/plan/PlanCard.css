@@ -1,0 +1,263 @@
+/* The plan card in the conversation: a header, then one quiet row per part
+   (status, name, what is there). A row opens in place; what the assistant
+   drafted shows a sparkle in its status circle. Flat: a hairline, no shadow. */
+.pcard {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+:root[data-theme="dark"] .pcard { background: var(--surface-2); }
+
+.pcard__head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pcard__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--action-soft);
+  color: var(--action);
+}
+
+.pcard__title { display: grid; gap: 1px; min-width: 0; }
+
+.pcard__name {
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 0 -6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.pcard__name:hover:not(:disabled) { border-color: var(--line); }
+.pcard__name:focus-visible { border-color: var(--action); outline: none; box-shadow: 0 0 0 3px var(--action-soft); }
+.pcard__name::placeholder { color: var(--ink-faint); }
+.pcard__source { overflow: hidden; color: var(--ink-faint); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.pcard__save {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pcard__save:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+.pcard__save:disabled { opacity: 0.4; cursor: default; }
+
+/* "The assistant drafted N parts" */
+.pcard__review {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--action) 6%, transparent);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+}
+
+.pcard__review > svg { flex: none; color: var(--action); }
+.pcard__review span { flex: 1; }
+
+.pcard__accept {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--action) 35%, var(--line));
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--action);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pcard__accept:hover { border-color: var(--action); }
+
+/* Rows */
+.pcard__rows { display: grid; margin: 0; padding: 4px 0; list-style: none; }
+.pcard__row + .pcard__row { border-top: 1px solid var(--line); }
+.pcard__row { transition: background-color 0.4s ease; }
+.pcard__row--flash { background: var(--action-soft); }
+.pcard__row--open { background: color-mix(in srgb, var(--ink) 2.5%, transparent); }
+
+.pcard__sum {
+  display: grid;
+  grid-template-columns: 26px 150px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 16px 13px 18px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pcard__sum:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.pcard__sum:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pcard__sum:disabled { cursor: default; }
+
+.pcard__status {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink-faint);
+}
+
+.pcard__status--done { background: var(--ok-soft); color: var(--ok); }
+.pcard__status--gap { background: var(--warn-soft); color: var(--warn); }
+.pcard__status--review { background: var(--action-soft); color: var(--action); }
+
+.pcard__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 24px;
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+
+.pcard__label em {
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 500;
+}
+
+
+.pcard__value {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-top: 2px;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.pcard__row--open .pcard__value { display: block; -webkit-line-clamp: unset; }
+.pcard__value--empty { color: var(--ink-faint); }
+.pcard__value small { display: block; margin-top: 2px; color: var(--warn); font-size: 0.8125rem; font-weight: 500; }
+
+/* "Change": asks the part's question again; shown on hover */
+.pcard__change {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--action);
+  font-size: var(--text-s);
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.pcard__sum:hover:not(:disabled) .pcard__change,
+.pcard__sum:focus-visible .pcard__change { opacity: 1; }
+@media (hover: none) { .pcard__change { opacity: 1; } }
+
+.pcard__skeleton { display: grid; padding-top: 6px; }
+
+.pcard__skeleton i {
+  display: block;
+  width: 70%;
+  height: 10px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--ink) 8%, var(--surface-2)) 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: pcard-shimmer 1.2s linear infinite;
+}
+
+@keyframes pcard-shimmer { to { background-position: -200% 0; } }
+
+/* A part opened for editing */
+.pcard__edit {
+  display: grid;
+  gap: 14px;
+  padding: 2px 18px 16px 56px;
+}
+
+.pcard__editfoot { display: flex; justify-content: flex-end; gap: 8px; }
+
+.pcard__toast {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--ok);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .pcard__sum { grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .pcard__value { grid-column: 2; }
+  .pcard__change { grid-row: 1; grid-column: 3; }
+  .pcard__edit { padding-left: 18px; }
+}
+
+/* "What I'm bringing": the summary, then one line per thing */
+.pcard__value--list { display: grid; gap: 8px; -webkit-line-clamp: unset; }
+
+.pcard__items { display: grid; gap: 2px; }
+
+.pcard__item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 5px 0;
+  color: var(--ink);
+}
+
+.pcard__item > svg:first-child { color: var(--ink-faint); }
+.pcard__item > svg:last-of-type { color: var(--ok); }
+.pcard__item--bad > svg:last-of-type { color: var(--warn); }
+.pcard__item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard__item-how { color: var(--ink-faint); font-size: 0.8125rem; white-space: nowrap; }
+.pcard__item small { grid-column: 2 / -1; margin: -2px 0 2px; color: var(--warn); font-size: 0.8125rem; line-height: 1.4; }
+
+.pcard__drafted {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  padding: 2px 10px 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--action-soft);
+  color: var(--action);
+  font-size: 0.75rem;
+  font-weight: 600;
+}

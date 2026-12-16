@@ -2,8 +2,8 @@
    (01 Colour, 02 Typography, 03 UI language; dark mode from "Dark mode
    palette" and "06 Applied UI · Dark").
    Light and dark are the same tokens in two modes. Dark is the default
-   (data-theme="dark" on <html>); the switch at the bottom of the sidebar
-   changes to the light theme and back.
+   (data-theme="dark" on <html>); Settings (in the account menu) changes
+   to the light theme and back, and sets the contrast level.
    Change values here, not in components. Components only use these variables. */
 
 @import "@fontsource/bricolage-grotesque/300.css";
@@ -132,6 +132,94 @@
   --geo-building: #e2dfd8;
   --geo-label: #56606e;
   --geo-label-halo: rgba(255, 255, 255, 0.85);
+}
+
+/* Contrast levels (Settings, Accessibility), on top of either theme, as
+   Material 3's Standard / Medium / High. They follow WCAG 2.2: text at
+   4.5:1 (AA) in Medium and 7:1 (AAA) in High; controls (fields, buttons,
+   switches: --line-strong) and the focus ring at 3:1 or more. Each level
+   is a visible step, not a tweak: secondary text moves toward the main
+   ink, panels step away from the page and gain a soft grey edge, tiles
+   and fields are outlined, selections are tinted deeper. Nothing turns
+   black: edges stay mid-grey (decoration, not controls), so the page
+   keeps its calm look. Ratios measured on white, the panel grey and the
+   insets; dark ones on the graphite page and panels. */
+:root[data-contrast="medium"] {
+  --ink: #0b1a36;             /* 15:1 */
+  --ink-soft: #36435b;        /* 8.6:1 on the panel */
+  --ink-faint: #4e5a72;       /* 6:1, AA */
+  --line: #cfd7e2;
+  --line-strong: #6b788e;     /* 3.9:1 on the panel */
+  --surface-2: #e8edf3;
+  --panel: #eceff4;
+  --panel-hover: #e5e9ef;
+  --panel-shadow: inset 0 0 0 1px #d8dee8;
+  --panel-shadow-hover: inset 0 0 0 1px #c9d1dd;
+  --action: #2556c9;          /* 5.7:1, white on it 6.5:1 */
+  --action-soft: #dde6f9;
+  --focus: #2556c9;
+  --glass: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-contrast="high"] {
+  --ink: #050d1f;             /* 17:1 */
+  --ink-soft: #1f2a40;        /* 12:1 on the panel */
+  --ink-faint: #2f3b55;       /* 9.4:1, AAA */
+  --line: #c6cfdc;
+  --line-strong: #5f6c82;     /* 4.5:1 on the panel */
+  --surface-2: #e1e6ee;
+  --panel: #e8ebf1;
+  --panel-hover: #e1e5ec;
+  --panel-shadow: inset 0 0 0 1px #d2d9e3;
+  --panel-shadow-hover: inset 0 0 0 1px #bcc6d4;
+  --action: #1c47b0;          /* 8.2:1 on white, white on it 8.2:1, AAA */
+  --action-soft: #d6e1f7;
+  --focus: #1c47b0;
+  --ok: #17603a;
+  --warn: #7a4100;
+  --signal: #9e2a15;
+  --glass: rgba(255, 255, 255, 0.97);
+}
+
+:root[data-theme="dark"][data-contrast="medium"] {
+  --ink: #f4f5f7;             /* 14:1 */
+  --ink-soft: #c8ccd2;        /* 10:1 on the panel */
+  --ink-faint: #a5aab2;       /* 7:1, AA */
+  --line: #363940;
+  --line-strong: #7a7f88;     /* 4.1:1 on the panel */
+  --surface-2: #282a2e;
+  --page: #0b0c0d;
+  --panel: #1d1f22;
+  --panel-shadow: inset 0 0 0 1px #2e3136;
+  --panel-shadow-hover: inset 0 0 0 1px #3a3d43;
+  --action: #cfe7f8;
+  --action-soft: rgba(207, 231, 248, 0.16);
+  --focus: #cfe7f8;
+  --glass: rgba(26, 27, 30, 0.9);
+}
+
+:root[data-theme="dark"][data-contrast="high"] {
+  --ink: #ffffff;             /* 19:1 */
+  --ink-soft: #e1e4e8;        /* 14:1 on the panel */
+  --ink-faint: #c3c8cf;       /* 10.5:1, AAA */
+  --line: #3f4248;
+  --line-strong: #8a9099;     /* 5.5:1 on the panel */
+  --paper: #08090a;
+  --surface: #17181b;
+  --surface-2: #2a2c30;
+  --sidebar: #0d0e10;
+  --page: #08090a;
+  --panel: #17181b;
+  --panel-hover: #1e2023;
+  --panel-shadow: inset 0 0 0 1px #313439;
+  --panel-shadow-hover: inset 0 0 0 1px #3f4248;
+  --action: #e2f1fb;
+  --action-soft: rgba(226, 241, 251, 0.2);
+  --focus: #e2f1fb;
+  --ok: #86d9ad;
+  --warn: #f2c07c;
+  --signal: #ff9a85;
+  --glass: rgba(18, 19, 21, 0.97);
 }
 
 /* Dark: the same tokens, second mode. Cool graphite instead of warm

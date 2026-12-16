@@ -60,7 +60,7 @@ src/scenes/               one component per scene (route)
 src/components/           sidebar, 3D EU map (and the flat globe it falls back to), filters and date calendar, lab card, assistant chat, test plan, API panel, 3D scene, telemetry panel, delay chart, API docs
 src/data/look.ts          what the design adds to the data: lab photos, short labels, headline figures
 src/data/dates.ts         the dates of the "when" filter
-src/data/site.ts          positions on the site for the 3D view, and the live averages of scene 3
+src/data/site.ts          positions on the site for the 3D view, and the live averages and headsets of scene 3
 src/components/lazy.ts    split-out 3D scene and API docs, preloaded one scene ahead
 src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C "Open Lab"), light and dark
 ```
@@ -140,9 +140,9 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   (telemetry and results). That header goes to the mock only
   (`VITE_API_MOCK`): a real API answers with the actual run, and a gateway
   whose CORS does not allow `Prefer` would refuse the request. The mock
-  ignores `since` and returns its whole
-  example: a sample read later replaces the replayed one with the same `t`
-  and testbed (`src/telemetry/merge.ts`).
+  ignores `since` and returns its whole example: a sample read later
+  replaces the replayed one with the same `t` and testbed
+  (`src/telemetry/merge.ts`).
 - Results aggregate the telemetry per testbed and overall, and state whether
   the QoS requested in the booking was met.
 - The 3D scene is built from primitives; each part is a component so a GLB
@@ -183,8 +183,10 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   is signed in (`GET /auth/me`), then opens the projects screen. Every other scene sends to the
   sign-in screen until someone is signed in. Both calls go through
   `tracked()`, so the API panel starts with them, before `GET /testbeds`. A
-  refused token is shown on the sign-in screen. The sidebar shows the person and their organisation from
-  `/auth/me`. The demo has no provider, so it sends the ID token of the spec
+  refused token is shown on the sign-in screen. The projects screen's sidebar
+  (the account block and its menu) shows the person and their organisation
+  from `/auth/me`; inside a project that place goes to "All projects". The
+  demo has no provider, so it sends the ID token of the spec
   example; the mock accepts any value.
 
 ## Decisions taken in tranche 7
@@ -348,17 +350,103 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
 - Left out, as asked in the comments: the TRL choice (Projects) and the TRL
   on the results; the mentor (sidebar box, "Book a call"); "Gold-certified
   lab"; chapters 06 "Go to market" and 07 "Stay connected"; the cost row and
-  the SME voucher; the GDPR line in "What we guarantee" (not a guarantee of
+  the SME voucher; the GDPR line in "Guaranteed" (not a guarantee of
   the GA; latency and frame rate are, T3.3); the 2D site plan of scene 3.
   Also left out: email/password and sign-up on the log-in screen, and the
   Assess step. The journey is Discover, Book, Test, Results.
-- Themes: dark is the default (`data-theme="dark"` on `<html>`, the same in
-  the store); the switch at the bottom of the sidebar changes to the light
-  theme and back, and the director shows it on Discover. Light and dark are
-  the same tokens in two modes (`src/styles/tokens.css`): flat white and
+- Themes: light and dark (`data-theme` on `<html>`, the same in the
+  store). Settings (account menu) changes them; the director shows the light theme on Discover. They are the
+  same tokens in two modes (`src/styles/tokens.css`): flat white and
   graphite surfaces, one accent colour for what acts (primary action,
-  selection, focus). The 3D view follows the theme. The light theme takes
-  the place of the high-contrast one.
+  selection, focus). The 3D view follows the theme. A change of look lands
+  in one step (transitions held for two frames).
+- Contrast (Settings): Standard, Medium or High, on top of either theme,
+  as Material 3 (`data-contrast` on `<html>`). WCAG 2.2: text at 4.5:1
+  (AA) in Medium and 7:1 (AAA) in High; controls and the focus ring (2 px)
+  at 3:1 or more. Each level is a visible step: secondary text darkens,
+  panels separate from the page with a soft grey edge, tiles and fields
+  are outlined, selections are tinted deeper. Nothing turns black.
+- Language (Settings): a choice of seven EU languages, kept in the store;
+  the demo's screens are in English only, so the page stays `lang="en"`.
+- Sidebar: the account at the top (photo and name from
+  `GET /auth/me`; the photo is an Unsplash stock portrait), its menu with
+  Settings (theme, contrast, language) and sign out, as in Notion or
+  Linear; the logo is on the sign-in page and in the browser tab. Inside
+  a project, "All projects" takes the account's place.
+- Journey steps (sidebar): an icon each (compass, calendar, flask, chart).
+  A step opens only once the one before is finished: Book after labs are
+  picked, Test after the experiment has started ("Go to the test" in the
+  plan), Results after the run has stopped. Locked steps show a dashed ring,
+  a lock and a tooltip saying why; finished steps keep their icon with a
+  small green tick. A step once reached stays open. The director (space bar) is
+  not gated.
+- Book ("Tell us about your test") opens only with a lab in the request:
+  Discover's button reads "Add a lab to continue" until one is added, and
+  opening `/request` with none goes back to Discover. The screen starts
+  with one step laid out like Discover: the labs as chips that wrap onto
+  new lines (remove on hover, the last one stays; "Add labs" opens
+  Discover), then four ways to
+  start: tell the assistant (the Viteia mark), start from an example, upload
+  a document (or try the sample), fill it in yourself. Examples are cards of text in
+  a grid; one opens to read in full, then "Use this example" makes it the plan
+  and goes straight to the booking (or to the chat, as "Use and add labs",
+  when the labs picked can't run it), or "Edit in chat" puts the example, written out as a description, in the
+  message box to change before sending (the assistant takes the success
+  criteria it names). Picking a way opens one conversation
+  column, like a chat with Claude. Once the assistant has a draft (from a
+  description, a document, an example, or nothing for "Fill it in
+  myself"), it asks about the plan one question at a time
+  (`src/plan/questions.ts`): goal, what is tested, what the user brings,
+  the labs (only when
+  they fall short; an answer can add a lab), the course, the problems
+  caused on purpose, when it passes, the data wanted back, the dates. Each
+  question has a few answers to pick (the draft's own first, marked
+  "Suggested"; 1–4 on the keyboard), several to tick where that fits, a
+  box for one's own words (the message box answers too), and "Skip to
+  the summary" (the suggestions for the rest). At the end the plan is a
+  summary card; a row asks its question again ("Change").
+  What the user brings ("What I'm bringing", `src/plan/bring.ts`): their
+  software, AI model, 3D model or digital twin, XR app, data or physical
+  device. First "What are you bringing, and how should it get there?"
+  (the drafted things ticked and marked "AI-drafted", kinds to add, or own
+  words such as "my drone, and its flight software as a ROS 2 package");
+  then one question per thing: upload it, connect it remotely, ship it or
+  bring it in person, to which lab. The assistant suggests the lab ("Sofia
+  Robotics Lab fits best: it has the test track") and checks every answer
+  against it: an option a lab can't take shows why in amber ("Oulu can't
+  host physical robots, send it to Sofia instead"); picked anyway, the
+  question comes back with that line. A format the labs don't take is
+  flagged with the one to convert to (PyTorch → ONNX; accepted: glTF 2.0,
+  OpenXR / Unity / Unreal / Godot, container image, ONNX, ROS 2 package,
+  CSV / JSON). After each answer the conversation shows what to do next:
+  an upload box (now or later, not final yet), connection details with
+  "Test connection", or the lab's address with "Arrive by" and the
+  reminder date. Who can see the files is said once per question. On the
+  booking it is a "Bringing" row; once booked, "Before test day": a
+  checklist (uploaded and installed, connection tested, arrived at the
+  lab) and "Start testing" waits until every line is green. All simulated
+  with timers: uploads take a few seconds, the first connection test fails
+  (nothing runs on the user's side yet) and the next passes, a parcel
+  arrives a few seconds after "Mark as shipped". "Continue to
+  booking" sits above the message box. The page scrolls, not the chat:
+  the scrollbar is on the screen's edge, the breadcrumb and the message
+  box stay in place. The breadcrumb leads back to the ways to start,
+  where the plan in progress can be picked up again (`src/components/plan`,
+  `src/plan`, `src/store/planStore.ts`). Everything
+  in the plan is simulated in the front end; "Continue to booking" turns it
+  into the `POST /bookings` request. The chat and the booking are centred
+  columns at a reading width. The booking reads like a checkout
+  (`TestPlan`): the test on top, then labelled rows (labs with a small
+  photo, when, guaranteed) split by hairlines, and a footer with the next
+  step only. "Confirm booking" runs on by itself when everything brought is
+  already at the labs: it books, hands the files to the labs, starts the
+  experiment and opens the test, the button naming the step under way
+  (otherwise it books and stops on the checklist); a failure stops it there, with the error and "Start
+  testing" to try again. Its breadcrumb works in every state: before
+  booking it goes back to change the plan (an example taken as it is
+  reopens that example, to read; "Adjust plan" opens the chat); once
+  booked it shows the plan, the example or the first step to look at
+  only, with "Back to booking".
 - Sign-in: the three identity buttons over a slowed, veiled video of a lab
   robot (`public/video`).
 - Projects (00), after the sign-in, without TRL and mentor. "Create project"
@@ -380,28 +468,50 @@ src/styles/tokens.css     design tokens from the Figma (page Ideas, direction C 
   replay only, no API call), "Run again" after a stop (it calls
   `POST /experiments/{id}/start`, which the spec allows only from `created`
   or `paused`; the mock answers 202 anyway), the scene 3 view toggles
-  (details, robot camera, full screen).
-- Drawn, without a function: search, bell, language, "Explore labs",
+  (robot camera, full screen).
+- Drawn, without a function: search, bell, "Explore labs",
   "Adjust", the assistant's suggestions, "Share with your team",
   "Download report (PDF)".
-- Scene 3, the obstacle: "Add an obstacle" drops the rock on the robot's
-  route at the tunnel entrance (x 10.5, before the tunnel mouth at 11 m).
-  The robot detects it and stops 1 m before it at 00:30, as the telemetry of
-  the API says, and "How it's going" shows "Stopped for safety". The place is
-  fixed because the mock's recorded run is: the robot meets the rock at the
-  end of the scenario whenever it is added, after the red-zone stop, so the
-  two stops never overlap. In the recording, add it once the worker has left
-  (00:26): it lands about 5 m ahead of the robot (about 3 m at 00:28). One
-  obstacle per run, and
-  none after 00:30. The results are then those of the run with the obstacle:
-  5 events detected, the robot stopped safely twice.
-- Scene 3: the 3D view fills the screen, with a timeline of the scenario in
-  the title card. Live figures are judged on the average so far against the
+- Scene 3: the 3D view fills the screen. The run card, open at first,
+  plays the plan's steps as scenarios one after the other
+  (`src/scenes/scenarios.ts`: each gets its share of the 30 s replay, in
+  proportion to its length in the plan): its title is the scenario
+  playing ("Scenario 2 of 4"), then a segmented bar and the list, done
+  ones checked, the one playing with its own progress, the conditions
+  caused in it (amber while they act) and the events that happened in it.
+  Hovering a scenario (or focusing it) shows "Run from here" in place of
+  its time: the simulation plays again from that scenario's start (a
+  stopped run is started again first, `POST /start`); on touch screens
+  the link is always shown.
+  Folded, a short note says when one scenario hands over to the next. The
+  3D scene itself stays the tunnel robot's, whatever the plan. The dock
+  has no "Live data" button: the live data panel stays closed. The view
+  switch keeps the VR part in view: "View in VR · 2 headsets", the XR
+  headsets receiving the stream at the last reading (`headsetsConnected`),
+  amber when fewer are connected than booked ("1 of 2 headsets"); the VR
+  dialog says the same. Live figures are judged on the average so far against the
   QoS of the booking, as the results are; the last reading is in the
-  tooltip. "What's happening now" shows the three latest events. The robot
+  tooltip. The booking is the one in the store (made from the plan: its
+  headsets are counted from the XR resources, its targets are the QoS),
+  with the scripted one as the fallback; a plan without VR or without a
+  frame-rate criterion is not graded on them. "What's happening now" shows the three latest events. The robot
   camera is a photo tile, closed when the scene opens (the photo does not
   match the twin); its toggle shows it. The robot carries no label: its
   speed and state are in the side panel.
+- Scene 3, the obstacle: "Add an obstacle" drops the rock on the robot's
+  route at the tunnel entrance (x 10.5, before the tunnel mouth at 11 m).
+  The robot detects it and stops 1 m before it at 00:30, as the telemetry of
+  the API says (`GET /telemetry?since=` after `POST /events`); the run card
+  lists the obstacle and the stop under the scenario they happened in. The
+  place is fixed because the mock's recorded run is: the robot meets the
+  rock at the end of the scenario whenever it is added, after the red-zone
+  stop, so the two stops never overlap. In the recording, add it once the
+  worker has left (00:26): it lands about 5 m ahead of the robot (about 3 m
+  at 00:28). Stop the experiment only after 00:30, once the run card shows
+  the stop: the results report it either way. One obstacle per run, and
+  none after 00:30; a rerun from before the obstacle goes back to the run
+  without it. The results are then those of the run with the obstacle:
+  5 events detected, the robot stopped safely twice.
 - Results: "What happens next" keeps only the Technical Advisory Board
   review; the certificate is left out (nothing in the API issues one). The
   verified card shows the per-testbed figures and the conformance suite.

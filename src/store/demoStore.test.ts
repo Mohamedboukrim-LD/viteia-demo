@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, errorMessage, type Experiment, type StatusChange, type Testbed } from "../api/client";
 import { useApiLog } from "../api/log";
-import { filterTestbeds, useDemoStore } from "./demoStore";
+import { getMapCamera, saveMapCamera } from "../components/euMapLoad";
+import { PROJECT_NAME, filterTestbeds, openProjectOf, useDemoStore } from "./demoStore";
 
 const tb = (id: string, domains: Testbed["domains"]): Testbed => ({
   id,
@@ -29,48 +30,24 @@ describe("filterTestbeds", () => {
 describe("demo store reset", () => {
   it("clears the request flow but keeps the theme", () => {
     const s = useDemoStore.getState();
-    s.setTheme("light");
+    s.setTheme("dark");
     s.setRequestPhase("booked");
     s.setBooking({ id: "bk-1", status: "confirmed", window: { start: "", end: "" }, resources: [], createdAt: "" });
     s.reset();
     const after = useDemoStore.getState();
-    expect(after.theme).toBe("light");
+    expect(after.theme).toBe("dark");
     expect(after.requestPhase).toBe("idle");
     expect(after.booking).toBeNull();
   });
-});
 
-describe("projects", () => {
-  afterEach(() => useDemoStore.getState().reset());
-
-  it("renames the scripted project by making it a project", () => {
+  it("forgets the run's obstacle and the map camera, so the next take starts clean", () => {
     const s = useDemoStore.getState();
-    expect(s.project).toBeNull();
-    s.renameProject("Tunnel north");
-    expect(useDemoStore.getState().project).toEqual({ name: "Tunnel north", testing: "A robot or machine", description: "", scripted: true });
-    useDemoStore.getState().renameProject("Tunnel south");
-    expect(useDemoStore.getState().project?.name).toBe("Tunnel south");
-  });
-
-  it("goes back to the scripted project with Discover's own filters", () => {
-    const s = useDemoStore.getState();
-    s.createProject({ name: "Vineyard drone mapping", testing: "An IoT device", description: "" }, ["iot"]);
-    s.setMaxLatency(20);
-    const made = useDemoStore.getState();
-    expect(made.activeDomains).toEqual(["iot"]);
-    expect(made.maxLatency).toBe(20);
-    made.openScriptedProject();
-    const back = useDemoStore.getState();
-    expect(back.project).toBeNull();
-    expect(back.activeDomains).toEqual([]);
-    expect(back.maxLatency).toBeNull();
-    expect(back.when).toBe("next 2 weeks");
-  });
-
-  it("keeps a renamed scripted project when going back to it", () => {
-    useDemoStore.getState().renameProject("Tunnel north");
-    useDemoStore.getState().openScriptedProject();
-    expect(useDemoStore.getState().project?.name).toBe("Tunnel north");
+    s.setObstacle({ eventId: "ev-0007", at: 26.4 });
+    expect(useDemoStore.getState()).toMatchObject({ obstacleEventId: "ev-0007", obstacleAt: 26.4 });
+    saveMapCamera({ center: [23.3, 42.7], zoom: 9, pitch: 50, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+    s.reset();
+    expect(useDemoStore.getState()).toMatchObject({ obstacleEventId: null, obstacleAt: null });
+    expect(getMapCamera()).toBeNull();
   });
 });
 
@@ -223,5 +200,51 @@ describe("settleExperiment", () => {
     answer(started);
     await pending;
     expect(useDemoStore.getState().experiment?.status).toBe("stopped");
+  });
+});
+
+describe("projects", () => {
+  afterEach(() => useDemoStore.getState().reset());
+
+  it("renames the open project: the scripted one, or the created one", () => {
+    const s = useDemoStore.getState();
+    expect(openProjectOf(s).name).toBe(PROJECT_NAME);
+    s.renameProject("Tunnel north");
+    expect(openProjectOf(useDemoStore.getState()).name).toBe("Tunnel north");
+    useDemoStore.getState().createProject({ name: "Vineyard drone mapping", domains: ["iot"] }, { maxLatency: 20, when: "anytime", whenRange: null });
+    useDemoStore.getState().renameProject("Vineyard mapping");
+    const after = useDemoStore.getState();
+    expect(after.createdProject?.name).toBe("Vineyard mapping");
+    expect(after.scriptedName).toBe("Tunnel north");
+  });
+
+  it("keeps the created project when going back to the scripted one, and its filters when coming back", () => {
+    const s = useDemoStore.getState();
+    s.createProject({ name: "Vineyard drone mapping", domains: ["iot"] }, { maxLatency: 20, when: "anytime", whenRange: null });
+    const made = useDemoStore.getState();
+    expect(made.openProject).toBe("created");
+    expect(made.activeDomains).toEqual(["iot"]);
+    expect(made.maxLatency).toBe(20);
+    made.openScriptedProject();
+    const back = useDemoStore.getState();
+    expect(back.openProject).toBe("scripted");
+    expect(back.createdProject?.name).toBe("Vineyard drone mapping");
+    expect(openProjectOf(back).name).toBe(PROJECT_NAME);
+    expect(back.activeDomains).toEqual([]);
+    expect(back.maxLatency).toBeNull();
+    expect(back.when).toBe("next 2 weeks");
+    back.openCreatedProject();
+    const again = useDemoStore.getState();
+    expect(openProjectOf(again).name).toBe("Vineyard drone mapping");
+    expect(again.activeDomains).toEqual(["iot"]);
+    expect(again.maxLatency).toBe(20);
+    expect(again.when).toBe("anytime");
+  });
+
+  it("keeps a renamed scripted project once a project is created", () => {
+    useDemoStore.getState().renameProject("Tunnel north");
+    useDemoStore.getState().createProject({ name: "Vineyard drone mapping", domains: ["iot"] }, { maxLatency: null, when: "anytime", whenRange: null });
+    useDemoStore.getState().openScriptedProject();
+    expect(openProjectOf(useDemoStore.getState()).name).toBe("Tunnel north");
   });
 });

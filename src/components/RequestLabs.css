@@ -1,0 +1,88 @@
+/* Labs picked in Discover, above the conversation */
+.rlabs { display: grid; gap: 8px; }
+
+.rlabs__label {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  font-weight: 500;
+}
+
+.rlabs__list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.rlab {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  animation: rlab-in 0.35s var(--ease);
+  transition: border-color 0.25s ease, opacity 0.25s ease, background-color 0.25s ease;
+}
+
+.rlab__photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+
+.rlab__photo img { width: 100%; height: 100%; object-fit: cover; }
+
+.rlab__text { display: grid; line-height: 1.25; }
+.rlab__text strong { font-size: var(--text-s); font-weight: 600; }
+.rlab__text small { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-soft); font-size: 0.75rem; }
+
+/* After the answer: in the plan, or not needed */
+.rlab--in { border-color: var(--ok); background: var(--ok-soft); }
+.rlab--in .rlab__text small { color: var(--ok); font-weight: 500; }
+.rlab--out { opacity: 0.7; }
+
+.rlab__x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.rlab__x:hover { background: var(--surface-2); color: var(--ink); }
+
+.rlabs__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--action);
+  font-size: var(--text-s);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.rlabs__add:hover { border-color: var(--action); background: var(--action-soft); }
+
+@keyframes rlab-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}

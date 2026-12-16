@@ -3,6 +3,13 @@
    components, keeping call-sites (<Icon name="shield" />) unchanged. */
 import type { SVGProps } from "react";
 import {
+  Code,
+  DotsSixVertical,
+  Atom,
+  CubeFocus,
+  CalendarDots,
+  Cube,
+  Timer,
   ArrowRight,
   Bell,
   Book,
@@ -27,6 +34,7 @@ import {
   Gauge,
   Globe,
   Headset,
+  GoogleCardboardLogo,
   IdentificationCard,
   MagnifyingGlass,
   MapPin,
@@ -40,6 +48,10 @@ import {
   Play,
   Plus,
   Question,
+  Info,
+  SealCheck,
+  SignOut,
+  GearSix,
   Robot,
   ShareNetwork,
   ShieldCheck,
@@ -55,6 +67,27 @@ import {
   Warning,
   WifiHigh,
   X,
+  Copy,
+  ArrowCounterClockwise,
+  DotsThree,
+  CalendarCheck,
+  Flask,
+  ChartLineUp,
+  LockSimple,
+  WifiSlash,
+  EyeSlash,
+  SunDim,
+  Barricade,
+  Trash,
+  ArrowUUpLeft,
+  Target,
+  Database,
+  Package,
+  ListChecks,
+  Cards,
+  NotePencil,
+  FileText,
+  BookmarkSimple,
   type Icon as PhosphorIconComponent,
 } from "@phosphor-icons/react";
 
@@ -90,6 +123,7 @@ const ICONS = {
   shield: ShieldCheck,
   wifi: WifiHigh,
   headset: Headset,
+  vr: GoogleCardboardLogo,
   cone: TrafficCone,
   pause: Pause,
   pencil: PencilSimple,
@@ -101,6 +135,10 @@ const ICONS = {
   buildings: Buildings,
   idCard: IdentificationCard,
   question: Question,
+  info: Info,
+  seal: SealCheck,
+  signOut: SignOut,
+  gear: GearSix,
   bell: Bell,
   people: UsersThree,
   gauge: Gauge,
@@ -111,13 +149,42 @@ const ICONS = {
   exitFullscreen: CornersIn,
   pulse: Pulse,
   camera: VideoCamera,
+  cube: Cube,
+  timer: Timer,
+  calendarDots: CalendarDots,
+  cubeFocus: CubeFocus,
+  atom: Atom,
+  code: Code,
+  grip: DotsSixVertical,
+  copy: Copy,
+  restart: ArrowCounterClockwise,
+  more: DotsThree,
+  calendarCheck: CalendarCheck,
+  flask: Flask,
+  chartUp: ChartLineUp,
+  lock: LockSimple,
+  wifiSlash: WifiSlash,
+  eyeSlash: EyeSlash,
+  sunDim: SunDim,
+  barricade: Barricade,
+  trash: Trash,
+  undo: ArrowUUpLeft,
+  target: Target,
+  database: Database,
+  package: Package,
+  listChecks: ListChecks,
+  cards: Cards,
+  notePencil: NotePencil,
+  fileText: FileText,
+  bookmark: BookmarkSimple,
 } satisfies Record<string, PhosphorIconComponent>;
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 18, ...rest }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
+/** `weight` "bold" only where a regular stroke is too thin to read (a tick in a small box) */
+export function Icon({ name, size = 18, weight = "regular", ...rest }: { name: IconName; size?: number; weight?: "regular" | "bold" } & Omit<SVGProps<SVGSVGElement>, "weight">) {
   const C = ICONS[name];
-  return <C size={size} weight="regular" aria-hidden {...rest} />;
+  return <C size={size} weight={weight} aria-hidden {...rest} />;
 }
 
 /* EU flag: twelve gold stars on blue, for "Funded by the European Union". */

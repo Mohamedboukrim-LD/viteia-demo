@@ -1,67 +1,162 @@
-/* "Your test plan" (Figma, direction C, "Book") */
-.plan {
-  display: grid;
-  overflow: hidden;
-  border-radius: 24px;
+/* The booking, read like a checkout: the test, its details as labelled rows,
+   and one footer with the status and the next step. Hairlines, no fills. */
+.tplan {
+  max-width: 680px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
 }
 
-.plan__photos {
+.tplan__head {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  height: 150px;
+  gap: 6px;
+  padding: 28px 32px 24px;
 }
 
-.plan__photos img,
-.plan__nophoto { width: 100%; height: 150px; object-fit: cover; }
+.tplan__eyebrow {
+  margin: 0 0 2px;
+  color: var(--ink-faint);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
 
-.plan__nophoto { display: block; background: var(--surface-2); }
+.tplan__title {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
 
-.plan__body { display: grid; gap: 14px; padding: 18px 22px 22px; }
+.tplan__goal {
+  margin: 0;
+  max-width: 56ch;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
 
-.plan__head { display: flex; align-items: center; justify-content: space-between; }
-.plan__head h2 { margin: 0; font-size: 1.625rem; }
-.plan__head .badge { font-family: var(--font); font-size: 0.8125rem; letter-spacing: 0; text-transform: none; padding: 4px 12px; }
+.tplan__meta {
+  margin: 4px 0 0;
+  color: var(--ink-faint);
+  font-size: var(--text-s);
+}
 
-.plan__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+/* Details: a label column and a content column, rows split by hairlines */
+.tplan__rows {
+  margin: 0 32px;
+  border-top: 1px solid var(--line);
+}
 
-.plan__rows li { display: grid; grid-template-columns: 40px 1fr; gap: 12px; align-items: center; }
-.plan__rows strong { display: block; font-weight: 500; }
-.plan__rows small { color: var(--ink-soft); font-size: var(--text-s); }
+.tplan__row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
 
-.plan__icon {
+.tplan__row:last-child { border-bottom: 0; }
+
+.tplan__row dt {
+  padding-top: 2px;
+  color: var(--ink-faint);
+  font-size: var(--text-s);
+  font-weight: 500;
+}
+
+.tplan__row dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.tplan__row strong { font-weight: 500; }
+.tplan__soft { color: var(--ink-soft); font-size: var(--text-s); }
+.tplan__faint { color: var(--ink-faint); font-size: var(--text-s); }
+
+.tplan__labs {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tplan__lab {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.tplan__lab-text { display: grid; gap: 1px; }
+
+.tplan__thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.tplan__thumb--icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
   background: var(--surface-2);
   color: var(--ink-soft);
 }
 
-.plan__guarantees {
+.tplan__checks {
   display: grid;
-  gap: 4px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: var(--surface-2);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.plan__guarantees .label { margin: 0 0 2px; }
-.plan__guarantees p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 0.9375rem; }
-.plan__guarantees svg { color: var(--ok); }
-
-.plan__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.plan__main { flex: 1; }
-
-.plan__done {
-  display: inline-flex;
+.tplan__checks li {
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: var(--radius-pill);
-  background: var(--ok-soft);
-  color: var(--ok);
-  font-size: var(--text-s);
-  font-weight: 500;
+  gap: 10px;
+}
+
+.tplan__checks svg { flex: none; color: var(--ok); }
+
+/* Footer: where the booking stands, and the one next step */
+.tplan__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px 16px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.tplan__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .tplan__head { padding: 22px 20px 18px; }
+  .tplan__rows { margin: 0 20px; }
+  .tplan__row { grid-template-columns: 1fr; gap: 8px; }
+  .tplan__foot { padding: 14px 20px; }
+}
+
+/* "Confirm booking" under way: book, upload, start, then the test */
+.tplan__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: tplan-spin 0.8s linear infinite;
+}
+
+@keyframes tplan-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tplan__spinner { animation: none; border-right-color: currentColor; opacity: 0.6; }
 }

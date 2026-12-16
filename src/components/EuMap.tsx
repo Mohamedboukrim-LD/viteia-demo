@@ -395,15 +395,15 @@ export function EuMap({ testbeds, highlightedId, addedIds = [], onSelect, theme,
             if (to) map.jumpTo(to);
             land();
           } else {
-            // A beat on the globe, then the flight in
+            // A beat on the globe, then the flight in (about 2.75 s in all)
             flight = window.setTimeout(() => {
               if (cancelled || !map) return;
               const to = target();
               if (!to) return land();
               const aimed = aim();
-              map.flyTo({ ...to, duration: 2800, curve: 1.3, essential: true });
+              map.flyTo({ ...to, duration: 2300, curve: 1.3, essential: true });
               map.once("moveend", () => land(aimed));
-            }, 600);
+            }, 450);
           }
         });
       })

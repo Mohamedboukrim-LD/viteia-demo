@@ -1,74 +1,152 @@
-/* Sentence filter — chips inside plain language (Figma: C/Choice chip) */
-.filters { display: grid; gap: 14px; }
-
-.sentence {
+/* Search bar in segments (Airbnb-like): one solid pill over the map, three
+   segments with a name over a value. Hovering a segment shades it lightly;
+   the open segment is marked like a picked tile (action border and a light
+   action tint), with no grey shading of the bar and no shadow. The dividers
+   fade next to the hovered or open segment. */
+.searchbar {
+  --sb-bg: var(--surface);
+  --sb-hover: color-mix(in srgb, var(--ink) 5%, var(--surface));
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin: 0;
-  font-family: var(--font-head);
-  font-size: 1.625rem;
-  letter-spacing: -0.01em;
-}
-
-:root[data-theme="dark"] .sentence > span:not(.menu-anchor) { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.9); }
-
-.sentence__break { flex-basis: 100%; height: 0; margin-top: -4px; } /* its own empty row: cancel one row gap */
-
-.sentence__part { display: inline-flex; align-items: center; gap: 10px; }
-
-.choice-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 12px 3px 16px;
-  border: 1px solid var(--line-strong);
+  align-items: stretch;
+  width: min(100%, 700px);
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--line);
   border-radius: var(--radius-pill);
-  background: var(--surface);
+  background: var(--sb-bg);
+  box-shadow: 0 1px 2px rgba(15, 31, 61, 0.06), 0 10px 28px -10px rgba(15, 31, 61, 0.22);
   font-family: var(--font);
-  font-size: 1.125rem;
-  font-weight: 500;
-  letter-spacing: 0;
+  transition: background-color 0.2s ease;
 }
 
-/* Solid fills, never see-through: the chips sit over the map */
-.choice-chip--on {
-  border-color: var(--action);
-  background: color-mix(in srgb, var(--action) 12%, var(--surface));
-  color: var(--action);
+:root[data-theme="dark"] .searchbar {
+  --sb-bg: var(--surface-2);
+  --sb-hover: color-mix(in srgb, #fff 5%, var(--surface-2));
+  border-color: var(--line-strong);
+  box-shadow: 0 14px 36px -12px rgba(0, 0, 0, 0.8);
 }
 
-:root[data-theme="dark"] .choice-chip { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink); }
+/* One segment: the anchor holds the button, the clear x and the menu */
+.menu-anchor { position: relative; display: flex; flex: 1 1 0; min-width: 0; }
+.menu-anchor--wide { flex-grow: 1.6; }
 
-/* Dark: a chosen chip is a filled Ice tile with dark ink, the strongest
-   contrast on the page (about 13:1) */
-:root[data-theme="dark"] .choice-chip--on {
-  border-color: var(--action);
-  background: var(--action);
-  color: var(--action-ink);
+/* Divider before every segment but the first */
+.menu-anchor + .menu-anchor::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 18px;
+  bottom: 18px;
+  width: 1px;
+  background: var(--line-strong);
+  transition: opacity 0.15s ease;
 }
 
-.choice-chip {
+.menu-anchor:hover::before,
+.menu-anchor:hover + .menu-anchor::before,
+.menu-anchor--open::before,
+.menu-anchor--open + .menu-anchor::before,
+.searchbar:has(.menu-anchor--open) .menu-anchor::before { opacity: 0; }
+
+.seg {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 20px 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.seg--clearable { padding-right: 44px; }
+
+.seg:hover { background: var(--sb-hover); }
+
+.menu-anchor--open .seg,
+.menu-anchor--open .seg:hover {
+  background: color-mix(in srgb, var(--action) 9%, var(--sb-bg));
+  box-shadow: inset 0 0 0 1.5px var(--action);
+}
+
+.seg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; box-shadow: none; }
+
+/* Icon in a soft round tile; blue once the segment is set */
+.seg__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink-soft);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.seg--set .seg__icon { background: var(--action-soft); color: var(--action); }
+.seg:hover .seg__icon { transform: scale(1.06); }
+
+:root[data-theme="dark"] .seg__icon { background: color-mix(in srgb, #fff 7%, transparent); }
+:root[data-theme="dark"] .seg--set .seg__icon { background: color-mix(in srgb, var(--action) 18%, transparent); }
+
+.seg__text { display: grid; gap: 1px; min-width: 0; }
+
+.seg__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.seg__value {
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A value that is set reads as chosen: ink, not grey */
+.seg--set .seg__value { color: var(--ink); font-weight: 500; }
+
+/* Clear: a small round x, on the right of a set segment, shown on hover,
+   while open, or on keyboard focus */
+.seg__clear {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
   color: var(--ink);
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  opacity: 0;
+  transform: translateY(-50%) scale(0.85);
+  transition: opacity 0.15s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.15s ease;
 }
 
-.choice-chip svg { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-.choice-chip:hover { border-color: var(--ink-faint); }
-.choice-chip--on:hover { border-color: var(--action); background: color-mix(in srgb, var(--action) 20%, var(--surface)); }
-:root[data-theme="dark"] .choice-chip--on:hover { background: color-mix(in srgb, var(--action) 88%, #ffffff); }
-:root[data-theme="dark"] .choice-chip:not(.choice-chip--on):hover { border-color: var(--ink-faint); }
-.choice-chip--open svg { transform: rotate(180deg); }
-.choice-chip:focus-visible { outline: 1px solid var(--focus); outline-offset: 2px; }
+.menu-anchor:hover .seg__clear,
+.menu-anchor--open .seg__clear,
+.seg__clear:focus-visible { opacity: 1; transform: translateY(-50%) scale(1); }
 
-/* Menu under a chip */
-.menu-anchor { position: relative; display: inline-flex; }
+.seg__clear:hover { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+
+/* Menu under a segment */
 
 .menu {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 12px);
   left: 0;
   z-index: 10;
   display: grid;

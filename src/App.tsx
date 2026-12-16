@@ -8,6 +8,7 @@ import { Twin } from "./scenes/Twin";
 import { Results } from "./scenes/Results";
 import { SignIn } from "./scenes/SignIn";
 import { Sidebar } from "./components/Shell";
+import { ApiWidget } from "./components/ApiPanel";
 import { useDemoStore } from "./store/demoStore";
 
 /* Layout of the design (Figma, page Ideas, direction C): the sign-in screen
@@ -15,12 +16,27 @@ import { useDemoStore } from "./store/demoStore";
 export default function App() {
   const { pathname } = useLocation();
   const theme = useDemoStore((s) => s.theme);
+  const contrast = useDemoStore((s) => s.contrast);
   const director = useDirector();
   const signIn = pathname === "/signin" || pathname === "/";
 
+  // The look changes in one step: transitions are held for two frames, so
+  // the elements that fade their colours do not lag behind the others
+  // (index.css, .look-changing).
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    const root = document.documentElement;
+    root.classList.add("look-changing");
+    root.dataset.theme = theme;
+    if (contrast === "standard") delete root.dataset.contrast;
+    else root.dataset.contrast = contrast;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => root.classList.remove("look-changing"));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      root.classList.remove("look-changing");
+    };
+  }, [theme, contrast]);
 
   const routes = (
     <Routes>
@@ -42,6 +58,8 @@ export default function App() {
         <div className="stage">
           <Sidebar pathname={pathname} />
           <main className="scene">{routes}</main>
+          {/* "Behind the portal": outside the product, over every scene */}
+          <ApiWidget pathname={pathname} />
         </div>
       )}
       {/* For the presenter only: D shows the next step of the recording */}

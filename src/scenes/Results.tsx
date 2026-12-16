@@ -1,13 +1,10 @@
 import { Suspense, use, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type ExperimentResults } from "../api/client";
 import { tracked } from "../api/log";
-import { ApiPanel } from "../components/ApiPanel";
-import { BrandMark } from "../components/BrandMark";
 import { DelayChart } from "../components/DelayChart";
 import { Icon, type IconName } from "../components/icons";
 import { apiDocsModule } from "../components/lazy";
-import { Chapter } from "../components/Shell";
-import { PHOTOS, clock } from "../data/look";
+import { clock, countryName } from "../data/look";
 import { OBSTACLE_RUN_EXAMPLE, PROPOSAL, TWIN_TESTBED_ID } from "../data/proposal";
 import { useDemoStore } from "../store/demoStore";
 import { useSettledExperiment } from "../store/useSettledExperiment";
@@ -27,6 +24,8 @@ function ApiDocsLoading() {
   return <Docs />;
 }
 
+/* One figure of the run, next to its target: an icon tile and a label as in
+   the plan's rows, the value large, the target and its verdict under it */
 function Kpi({ icon, label, value, unit, target, met }: {
   icon: IconName;
   label: string;
@@ -37,41 +36,39 @@ function Kpi({ icon, label, value, unit, target, met }: {
 }) {
   return (
     <div className={`kpi card${met === false ? " kpi--warn" : ""}`}>
-      <p className="kpi__label">
-        <Icon name={icon} size={16} /> {label}
+      <p className="kpi__head">
+        <span className="kpi__icon">
+          <Icon name={icon} size={18} />
+        </span>
+        <span className="kpi__label">{label}</span>
       </p>
       <p className="kpi__value">
         {value}
         <small> {unit}</small>
       </p>
-      <p className="kpi__target">
-        {target}
-        {met !== undefined && (
-          <span className={`badge badge--${met ? "ok" : "warn"}`}>
-            <Icon name={met ? "check" : "warning"} size={12} /> {met ? "Met" : "Improve"}
-          </span>
-        )}
-      </p>
+      <p className="kpi__target">{target}</p>
     </div>
   );
 }
 
-/* How the robot kept people and itself safe, from the stops in the results */
-function safetySentence(afterAlarm: boolean, beforeObstacle: boolean) {
-  if (afterAlarm && beforeObstacle)
-    return "The robot stopped safely when a worker came too close, and before the obstacle you added.";
-  if (afterAlarm) return "When a worker came too close, the robot stopped safely.";
-  if (beforeObstacle) return "The robot stopped safely before the obstacle you added.";
-  return null;
+function longDay(iso: string) {
+  return new Date(iso).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 }
 
-function day(iso: string) {
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+function time(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+}
+
+/* Length of the run, in whole minutes */
+function minutes(window: { start: string; end: string }) {
+  return Math.max(1, Math.round((Date.parse(window.end) - Date.parse(window.start)) / 60000));
 }
 
 export function Results() {
   const experiment = useDemoStore((s) => s.experiment);
   const testbeds = useDemoStore((s) => s.testbeds);
+  // The booking the run is judged against: from the plan, or the scripted one
+  const booking = useDemoStore((s) => s.proposal) ?? PROPOSAL;
   const showDocs = useDemoStore((s) => s.showDocs);
   const setShowDocs = useDemoStore((s) => s.setShowDocs);
   const telemetry = useDemoStore((s) => s.telemetry);
@@ -133,13 +130,11 @@ export function Results() {
   const passed = used.length ? Math.min(...used.map((t) => t.conformance?.passed ?? 0)) : 0;
 
   // The targets of the booking, judged at the precision they are shown with.
-  const maxLatency = PROPOSAL.qos?.maxLatencyMs;
-  const minFrameRate = PROPOSAL.qos?.minFrameRate;
+  const maxLatency = booking.qos?.maxLatencyMs;
+  const minFrameRate = booking.qos?.minFrameRate;
   const m = results?.metrics;
   const latencyMet = m && maxLatency != null ? m.avgLatencyMs <= maxLatency : undefined;
   const fpsMet = m?.avgFrameRate != null && minFrameRate != null ? Math.round(m.avgFrameRate) >= minFrameRate : undefined;
-  const targets = [latencyMet, fpsMet].filter((v) => v !== undefined);
-  const metCount = targets.filter(Boolean).length;
 
   const events = results?.events ?? [];
   const alarms = events.filter((e) => e.severity === "alarm");
@@ -153,190 +148,201 @@ export function Results() {
   const stopsText =
     stops.length === 0
       ? ""
-      : ` · robot stopped safely${stops.length === 1 ? "" : stops.length === 2 ? " twice" : ` ${stops.length} times`}`;
+      : `, robot stopped safely${stops.length === 1 ? "" : stops.length === 2 ? " twice" : ` ${stops.length} times`}`;
   const xr = experiment.testbedIds.find((id) => id !== TWIN_TESTBED_ID);
 
   return (
     <div className="results">
+      {/* Full width: the verdict, and the report to take away on the right */}
       <header className="results__head">
-        <Chapter path="/results">
-          Run {experiment.id}
-          {results && <> · {day(results.window.start)}</>}
-        </Chapter>
-        {/* Drawn, without a function in the prototype */}
-        <div className="results__actions">
-          <span className="btn btn--ghost">
-            <Icon name="share" /> Share with your team
-          </span>
-          <span className="btn">
-            <Icon name="download" /> Download report (PDF)
-          </span>
-        </div>
+        <h1 className="title-xl">
+          {!results ? "Your results" : results.qosMet ? "Your test passed" : "Your test needs attention"}
+        </h1>
+        {results && m && (
+          /* Drawn, without a function in the prototype */
+          <div className="results__actions">
+            <span className="btn">
+              <Icon name="share" /> Share
+            </span>
+            <span className="btn btn--primary">
+              <Icon name="download" /> Download report (PDF)
+            </span>
+          </div>
+        )}
       </header>
 
-      {error && <p role="alert" className="request__error">{error}</p>}
+      {error && <p role="alert" className="request__error results__full">{error}</p>}
       {!ready && !error && (
-        <p className="placeholder">
+        <p className="results__wait results__full card">
           {experiment.status === "stopping"
-            ? "Waiting for every testbed to confirm the stop…"
-            : `Results are available once the experiment is stopped; it is ${experiment.status}.`}
+            ? "Waiting for every lab to confirm the stop…"
+            : `Results are ready once the test is stopped; it is ${experiment.status}.`}
         </p>
-      )}
-      {/* Before the results (a stop still settling, a failed read): the
-          calls so far stay in sight */}
-      {!(results && m) && (
-        <div className="results__side results__side--alone">
-          <ApiPanel />
-        </div>
       )}
 
       {results && m && (
         <>
-          <div className="results__top">
-            <section className="verdict card" aria-label="Verdict">
-              <span className={`badge badge--${results.qosMet ? "ok" : "warn"}`}>
-                <Icon name={results.qosMet ? "check" : "warning"} size={12} /> {results.qosMet ? "Passed" : "Needs attention"}
+        <div className="results__kpis">
+          <Kpi
+            icon="wifi"
+            label="Network delay"
+            value={m.avgLatencyMs}
+            unit="ms"
+            target={maxLatency != null ? `Target: under ${maxLatency} ms` : "Average of both labs"}
+            met={latencyMet}
+          />
+          {m.avgFrameRate != null && (
+            <Kpi
+              icon="vr"
+              label="VR smoothness"
+              value={Math.round(m.avgFrameRate)}
+              unit="fps"
+              target={minFrameRate != null ? `Target: ${minFrameRate} fps` : "Average"}
+              met={fpsMet}
+            />
+          )}
+          <Kpi icon="gauge" label="Availability" value={m.availabilityPct} unit="%" target="Across both labs" />
+          <Kpi
+            icon="shield"
+            label="Safety events"
+            value={m.eventsDetected}
+            unit="detected"
+            target={`${alarms.length} ${alarms.length === 1 ? "alarm" : "alarms"}${stopsText}`}
+          />
+        </div>
+
+        <section className="chart card" aria-label="Delay during the run">
+          <header className="chart__head">
+            <div className="chart__name">
+              <h2 className="chart__title">Delay during the run</h2>
+              {/* How to read the chart, on hover or focus */}
+              <button type="button" className="chart__info has-tip" aria-label="How to read this chart" aria-describedby="chart-help">
+                <Icon name="info" size={18} />
+                <span id="chart-help" role="tooltip" className="tooltip chart__help">
+                  <strong>How to read this chart</strong>
+                  <span>Each line is one lab: how long a command took to reach it, second by second.</span>
+                  <span>Lower is better. Under the dashed line, the target of your booking is met.</span>
+                  <span>Hover the chart to see the exact values at any moment.</span>
+                </span>
+              </button>
+            </div>
+            <p className="chart__legend">
+              <span>
+                <span className="chart__key chart__key--main" /> {nameOf(TWIN_TESTBED_ID)}
               </span>
-              <h2 className="verdict__title">{results.qosMet ? "Your run met every target." : "Your run missed a target."}</h2>
-              <p className="verdict__text">
-                {metCount} of {targets.length} targets met.{" "}
-                {results.qosMet
-                  ? "Both labs held the guarantees of your booking."
-                  : "The figures below show which one to improve."}{" "}
-                {safetySentence(Boolean(alarmStop), Boolean(obstacleStop))}
-              </p>
-            </section>
-
-            <div className="results__photo">
-              <img src={PHOTOS.sofiaRobot} alt="" />
-            </div>
-
-            <section className="verified" aria-label="Verified by Viteia">
-              <header className="verified__head">
-                <span className="verified__mark">
-                  <BrandMark size={26} />
-                </span>
+              {xr && (
                 <span>
-                  <span className="verified__tag">Viteia verified</span>
-                  <strong className="verified__name">{experiment.name}</strong>
+                  <span className="chart__key chart__key--other" /> {nameOf(xr)}
                 </span>
-              </header>
-              <dl className="verified__rows">
-                {results.perTestbed.map((r) => (
-                  <div key={r.testbedId}>
-                    <dt>{nameOf(r.testbedId)}</dt>
-                    <dd>
-                      {r.avgLatencyMs} ms · {r.availabilityPct} %
-                    </dd>
-                  </div>
-                ))}
-                {total > 0 && (
-                  <div>
-                    <dt>Conformance</dt>
-                    <dd>
-                      {passed}/{total} · {used.length === 1 ? "the lab" : used.length === 2 ? "both labs" : `all ${used.length} labs`}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </section>
-          </div>
-
-          <div className="results__kpis">
-            <Kpi
-              icon="wifi"
-              label="Network delay"
-              value={m.avgLatencyMs}
-              unit="ms"
-              target={maxLatency != null ? `Target: under ${maxLatency} ms` : "Average of both labs"}
-              met={latencyMet}
+              )}
+              {maxLatency != null && (
+                <span>
+                  <span className="chart__key chart__key--target" /> Target {maxLatency} ms
+                </span>
+              )}
+            </p>
+          </header>
+          {telemetry && (
+            <DelayChart
+              samples={telemetry.samples}
+              series={[TWIN_TESTBED_ID, ...(xr ? [xr] : [])].map((id) => ({ id, name: nameOf(id) }))}
+              targetMs={maxLatency ?? undefined}
+              alarms={alarms.map((e) => e.t)}
             />
-            {m.avgFrameRate != null && (
-              <Kpi
-                icon="headset"
-                label="VR smoothness"
-                value={Math.round(m.avgFrameRate)}
-                unit="fps"
-                target={minFrameRate != null ? `Target: ${minFrameRate} fps` : "Average"}
-                met={fpsMet}
-              />
-            )}
-            <Kpi icon="gauge" label="Availability" value={m.availabilityPct} unit="%" target="Across both labs" />
-            <Kpi
-              icon="shield"
-              label="Safety events"
-              value={m.eventsDetected}
-              unit="detected"
-              target={`${alarms.length} ${alarms.length === 1 ? "alarm" : "alarms"}${stopsText}`}
-            />
-          </div>
+          )}
+          {firstAlarm && (
+            <p className="chart__note">
+              <Icon name="warning" size={16} />
+              <span>
+                <strong>At {clock(firstAlarm.t)}</strong> {firstAlarm.message}.{alarmStop && <> {alarmStop.message}.</>}
+              </span>
+            </p>
+          )}
+          {obstacle && (
+            <p className="chart__note">
+              <Icon name="cone" size={16} />
+              <span>
+                <strong>At {clock(obstacle.t)}</strong> {obstacle.message}.{obstacleStop && <> {obstacleStop.message}.</>}
+              </span>
+            </p>
+          )}
+        </section>
 
-          <div className="results__bottom">
-            <section className="chart card" aria-label="Delay during the run">
-              <header className="chart__head">
-                <h2 className="chart__title">Delay during the run</h2>
-                <p className="chart__legend">
-                  <span className="chart__key chart__key--main" /> {nameOf(TWIN_TESTBED_ID)}
-                  {xr && (
-                    <>
-                      <span className="chart__key chart__key--other" /> {nameOf(xr)}
-                    </>
-                  )}
-                  {maxLatency != null && (
-                    <>
-                      <span className="chart__key chart__key--target" /> Target {maxLatency} ms
-                    </>
-                  )}
-                </p>
-              </header>
-              {telemetry && (
-                <DelayChart
-                  samples={telemetry.samples}
-                  series={[TWIN_TESTBED_ID, ...(xr ? [xr] : [])].map((id) => ({ id, name: nameOf(id) }))}
-                  targetMs={maxLatency ?? undefined}
-                  alarms={alarms.map((e) => e.t)}
-                />
-              )}
-              {firstAlarm && (
-                <p className="chart__note">
-                  <Icon name="warning" size={16} /> At {clock(firstAlarm.t)}: {firstAlarm.message}.
-                  {alarmStop && <> {alarmStop.message}.</>}
-                </p>
-              )}
-              {obstacle && (
-                <p className="chart__note">
-                  <Icon name="cone" size={16} /> At {clock(obstacle.t)}: {obstacle.message}.
-                  {obstacleStop && <> {obstacleStop.message}.</>}
-                </p>
-              )}
-            </section>
+          {/* Beside the chart: the run itself */}
+          <aside className="details card" aria-labelledby="details-title">
+            <header className="details__head">
+              <h2 id="details-title" className="chart__title">
+                Run details
+              </h2>
+              <span className="details__id">{experiment.id}</span>
+            </header>
 
-            <div className="results__side">
-              <section className="next card" aria-label="What happens next">
-                <h2 className="next__title">What happens next</h2>
-                <ol className="next__steps">
-                  <li className="next__step next__step--current">
-                    <span className="next__icon">
-                      <Icon name="people" size={18} />
-                    </span>
-                    <span>
-                      <strong>Technical Advisory Board review</strong>
-                      <small>The Board checks these results</small>
-                    </span>
-                  </li>
-                </ol>
-              </section>
-              <ApiPanel />
+            <div className="details__when">
+              <span className="details__icon">
+                <Icon name="calendar" />
+              </span>
+              <span>
+                <strong>{longDay(results.window.start)}</strong>
+                <small>
+                  {time(results.window.start)} – {time(results.window.end)} UTC · {minutes(results.window)} min
+                </small>
+              </span>
             </div>
-          </div>
+
+            <div className="details__group">
+              <p className="label">Labs</p>
+              <ul className="details__labs">
+                {results.perTestbed.map((r) => {
+                  const t = testbeds.find((x) => x.id === r.testbedId);
+                  return (
+                    <li key={r.testbedId}>
+                      <span className="details__icon">
+                        <Icon name={t?.domains.includes("robotics") ? "robot" : "antenna"} />
+                      </span>
+                      <span>
+                        <strong>{nameOf(r.testbedId)}</strong>
+                        {t && <small>{countryName(t.location.country)}</small>}
+                      </span>
+                      <span className="details__nums">
+                        <strong>{r.avgLatencyMs} ms</strong>
+                        <small>{r.availabilityPct} % available</small>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            {total > 0 && (
+              <div className="details__group">
+                <p className="label">Conformance</p>
+                <div className="details__row">
+                  <span className={`details__icon details__icon--${passed === total ? "ok" : "warn"}`}>
+                    <Icon name={passed === total ? "seal" : "warning"} />
+                  </span>
+                  <span>
+                    <strong>
+                      {passed} of {total} checks passed
+                    </strong>
+                    <small>
+                      On {used.length === 1 ? "the lab" : used.length === 2 ? "both labs" : `all ${used.length} labs`}
+                    </small>
+                  </span>
+                  <span className={`badge badge--${passed === total ? "ok" : "warn"}`}>
+                    {passed === total ? "Passed" : "Review"}
+                  </span>
+                </div>
+              </div>
+            )}
+          </aside>
         </>
       )}
 
       {/* The documentation step: the API documentation as a sheet over the scene */}
       {showDocs && (
         <div className="results__docs" role="dialog" aria-label="API documentation">
-          <button type="button" className="icon-btn results__docs-close" aria-label="Close the API documentation" onClick={() => setShowDocs(false)}>
-            <Icon name="x" size={18} />
+          <button type="button" className="close-btn results__docs-close" aria-label="Close the API documentation" onClick={() => setShowDocs(false)}>
+            <Icon name="x" size={16} />
           </button>
           <Suspense fallback={<p className="placeholder">Loading the API documentation…</p>}>
             <ApiDocs />

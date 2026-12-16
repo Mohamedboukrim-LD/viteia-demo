@@ -4,9 +4,9 @@ import type { TelemetryEvent, TelemetrySample } from "../api/client";
 /* Replays a telemetry batch in real time: `t` seconds after the replay
    starts, the sample with that `t` is "received". While `running` is false the
    clock stops, so a stopped experiment freezes on its last sample. A new
-   `run` number starts the clock again from zero (the twin's "Run again").
-   New samples in the middle of a run (the reaction to an injected event)
-   keep the clock where it is. */
+   `run` number starts the clock again, from `from` seconds (0: the start;
+   a scenario's start for "Run from here"). New samples in the middle of a
+   run (the reaction to an injected event) keep the clock where it is. */
 
 export type ReplayEvent = TelemetryEvent & { t: number; testbedId: string };
 
@@ -22,7 +22,8 @@ export type ReplayState = {
 };
 
 /* Elapsed seconds that survive pauses: `stop` keeps what has run so far,
-   `start` goes on from there, `reset` goes back to zero. */
+   `start` goes on from there, `reset` goes back to a given time (0 or a
+   scenario's start). */
 export function stopwatch(now: () => number) {
   let startedAt: number | null = null;
   let before = 0;
@@ -35,9 +36,9 @@ export function stopwatch(now: () => number) {
       before += (now() - startedAt) / 1000;
       startedAt = null;
     },
-    reset() {
+    reset(from = 0) {
       startedAt = null;
-      before = 0;
+      before = from;
     },
     elapsed() {
       return before + (startedAt === null ? 0 : (now() - startedAt) / 1000);
@@ -45,10 +46,10 @@ export function stopwatch(now: () => number) {
   };
 }
 
-export function useReplay(samples: TelemetrySample[] | null, running: boolean, tickMs = 100, run = 0): ReplayState {
-  // The time belongs to a run: a new run reads 0 until its clock ticks
-  const [clock, setClock] = useState({ run, t: 0 });
-  const t = clock.run === run ? clock.t : 0;
+export function useReplay(samples: TelemetrySample[] | null, running: boolean, tickMs = 100, run = 0, from = 0): ReplayState {
+  // The time belongs to a run: a new run reads its start until its clock ticks
+  const [clock, setClock] = useState({ run, t: from });
+  const t = clock.run === run ? clock.t : from;
   const [watch] = useState(() => stopwatch(() => performance.now()));
   const clockRun = useRef(run);
 
@@ -56,7 +57,7 @@ export function useReplay(samples: TelemetrySample[] | null, running: boolean, t
     if (!samples) return;
     if (clockRun.current !== run) {
       clockRun.current = run;
-      watch.reset();
+      watch.reset(from);
     }
     if (!running) return;
     watch.start();
@@ -66,6 +67,8 @@ export function useReplay(samples: TelemetrySample[] | null, running: boolean, t
       window.clearInterval(id);
       watch.stop();
     };
+    // `from` is read when the run changes, with it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [samples, running, tickMs, run, watch]);
 
   return useMemo(() => aggregate(samples, t), [samples, t]);

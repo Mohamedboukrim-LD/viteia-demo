@@ -1,0 +1,478 @@
+/* First step of "Tell us about your test", laid out like Discover: the
+   title at the same place and size, then the labs in a pill bar like
+   Discover's search bar, then four ways to start as calm cards, each with
+   an accent icon tile. */
+.request.request--start {
+  display: block;
+  padding: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.pstart2 {
+  display: grid;
+  align-content: start;
+  gap: 40px;
+  max-width: 1040px;
+  padding: 34px 40px 56px;
+}
+
+.pstart2__head { display: grid; justify-items: start; gap: 18px; }
+.pstart2__crumbs { margin-bottom: -6px; }
+
+/* A plan in progress: pick it up where you left it */
+.sresume {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--action) 35%, var(--line));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--action) 5%, var(--surface));
+}
+
+.sresume__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--action-soft);
+  color: var(--action);
+}
+
+.sresume__icon--ok { background: var(--ok-soft); color: var(--ok); }
+
+.sresume__text { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.sresume__text strong { overflow: hidden; font-size: 0.9375rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sresume__text small { color: var(--ink-soft); font-size: 0.8125rem; }
+.sresume .btn { flex: none; min-height: 38px; padding: 0 16px; font-size: var(--text-s); }
+.pstart2__head .title-xl { font-size: 2.75rem; }
+
+/* A block with a small label */
+.sblock { display: grid; gap: 14px; }
+
+.sblock__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.sblock__foot { margin: -2px 0 0; color: var(--ink-faint); font-size: 0.8125rem; }
+
+.slink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.slink:hover { color: var(--ink); text-decoration-color: currentColor; }
+
+/* Labs: a flat pill bar shaped like Discover's search bar, one segment per lab */
+.slabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+/* One chip per lab: photo, name, city. They wrap onto new lines, so any
+   number of labs fits */
+.slab {
+  --sb-bg: var(--surface);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 300px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px 16px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--sb-bg);
+}
+
+:root[data-theme="dark"] .slab { --sb-bg: var(--surface-2); border-color: var(--line-strong); }
+
+.slab__photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink-soft);
+}
+
+.slab__photo img { width: 100%; height: 100%; object-fit: cover; }
+.slab__text { display: grid; gap: 0; min-width: 0; line-height: 1.3; }
+.slab__text strong { overflow: hidden; font-size: var(--text-s); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.slab__text small { overflow: hidden; color: var(--ink-soft); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+
+.slab--removable { padding-right: 8px; }
+
+.slab__remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-faint);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+/* The remove x shows on hover or keyboard focus (always on touch screens) */
+.slab--removable:hover .slab__remove,
+.slab__remove:focus-visible { opacity: 1; }
+
+@media (hover: none) {
+  .slab__remove { opacity: 1; }
+}
+
+.slab__remove:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.slab__remove:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+
+/* "Add labs": a dashed chip at the end */
+.slab--change {
+  padding-right: 18px;
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-s);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+:root[data-theme="dark"] .slab--change { background: transparent; }
+.slab--change:hover { border-color: var(--action); background: var(--action-soft); }
+.slab--change:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.slab--change .slab__photo { background: var(--action-soft); color: var(--action); }
+
+/* Four ways: one row of calm cards with an accent icon tile */
+.sways {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sways > li { display: grid; }
+
+.sway {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  min-height: 196px;
+  padding: 20px 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.sway:hover:not(:disabled) { border-color: var(--line-strong); }
+/* Booked: the ways to start are shown, not offered */
+.sway:disabled { cursor: default; opacity: 0.5; }
+
+.sway:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+:root[data-theme="dark"] .sway { background: var(--surface-2); }
+
+.sway__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: var(--action-soft);
+  color: var(--action);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sway:hover:not(:disabled) .sway__icon { transform: scale(1.06); }
+
+/* The assistant: the Viteia mark itself is the tile */
+.sway__icon--brand { background: none; }
+.sway__icon--brand svg { display: block; }
+
+.sway strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.sway > span:last-child { color: var(--ink-soft); font-size: var(--text-s); line-height: 1.45; }
+
+
+/* Examples: cards of text, two across, that open to read */
+.sexs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sex { display: grid; }
+
+.sex__card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.sex__card:hover { border-color: var(--line-strong); }
+.sex__card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:root[data-theme="dark"] .sex__card { background: var(--surface-2); }
+
+.sex__needs { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.sex__need {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sex__name { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.005em; }
+
+.sex__goal {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: -4px;
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sex__facts {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.sex__facts > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sex__facts svg { flex: none; color: var(--ink-faint); }
+
+.sex__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.sex__fit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sex__fit--gap { background: var(--warn-soft); color: var(--warn); }
+
+.sex__read {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--action);
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+
+.sex__read svg { transition: transform 0.2s ease; }
+.sex__card:hover .sex__read svg { transform: translateX(2px); }
+
+/* Reading an example: a centred card over a dimmed page, like Settings */
+.sread {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--ink);
+}
+
+.sread[open] { animation: sread-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.sread::backdrop { background: rgba(11, 18, 32, 0.32); }
+:root[data-theme="dark"] .sread::backdrop { background: rgba(0, 0, 0, 0.55); }
+
+@keyframes sread-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+}
+
+.sread__card {
+  display: grid;
+  gap: 14px;
+  padding: 20px 28px 24px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 32px 80px -24px rgba(15, 31, 61, 0.4);
+}
+
+:root[data-theme="dark"] .sread__card {
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--line), 0 32px 80px -20px rgba(0, 0, 0, 0.85);
+}
+
+.sread__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-right: -12px; }
+.sread__title { margin: 0; font-family: var(--font-head); font-size: 1.625rem; font-weight: 600; letter-spacing: -0.015em; }
+.sread__goal { margin: -6px 0 0; color: var(--ink-soft); font-size: 1rem; line-height: 1.55; }
+
+.sread__body {
+  display: grid;
+  gap: 18px;
+  padding: 18px 0 4px;
+  border-top: 1px solid var(--line);
+}
+
+.sread__body h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+
+.sread__body h3 svg { color: var(--action); }
+.sread__body h3 small { margin-left: auto; color: var(--ink-faint); font-size: 0.8125rem; font-weight: 500; }
+
+.sread__steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  list-style: none;
+  counter-reset: step;
+}
+
+.sread__steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  font-size: var(--text-s);
+  counter-increment: step;
+}
+
+.sread__steps li + li { border-top: 1px solid var(--line); }
+
+.sread__steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sread__steps small { color: var(--ink-faint); font-size: 0.8125rem; }
+
+.sread__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sread__list li { display: flex; align-items: flex-start; gap: 10px; font-size: var(--text-s); line-height: 1.45; }
+.sread__list svg { flex: none; margin-top: 2px; color: var(--ink-soft); }
+.sread__list small { color: var(--ink-faint); font-size: 0.8125rem; }
+
+.sread__fit { justify-self: start; margin: 0; }
+
+.sread__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sread[open] { animation: none; }
+}
+
+@media (max-width: 1280px) {
+  .sways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sway { min-height: 0; }
+}
+
+@media (max-width: 720px) {
+  .pstart2 { padding: 24px 20px 40px; }
+  .sways,
+  .sexs { grid-template-columns: 1fr; }
+}
